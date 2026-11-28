@@ -2,7 +2,7 @@
 
 ## [Unreleased](https://github.com/Refactor-Circus/Impex/compare/v2.0.0...main)
 
-## [v2.0.0](https://github.com/Refactor-Circus/Impex/compare/v0.1.0...v2.0.0)
+## [v2.0.0](https://github.com/Refactor-Circus/Impex/compare/v0.1.0...v2.0.0) - 2026-11-28
 
 Impex is now a JSON API and an MCP server, with no PHP UI. The Atrium PHP plugin is gone; Impex ships its Atrium front-end module (built JavaScript, declared in `extra.atrium`), which Atrium v2 loads and which calls the API through the new TypeScript client.
 
