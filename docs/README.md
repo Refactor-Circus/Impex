@@ -10,7 +10,7 @@ domain packages such as refactor-circus/showroom build on it by registering stre
 
 It is operated through a JSON API, described by `openapi.json` and the
 `@refactor-circus/impex-client` TypeScript package, and an MCP server. It ships
-no UI; the optional one is Atrium v2, which calls the API through that client.
+no UI; the optional one is Atrium 2.1, which calls the API through that client.
 
 ## Guides
 
@@ -26,7 +26,7 @@ no UI; the optional one is Atrium v2, which calls the API through that client.
 | [Ownership](08-ownership.md) | Polymorphic owners and scoping |
 | [HTTP API](09-api.md) | Every endpoint, with requests and responses; `openapi.json` and the TypeScript client |
 | [MCP](10-mcp.md) | Every tool, and how parity is enforced |
-| [Dashboard](11-dashboard.md) | The optional Atrium v2 UI and the endpoints it reads |
+| [Dashboard](11-dashboard.md) | The optional Atrium 2.1 UI and the endpoints it reads |
 | [Extending](12-extending.md) | Registering flows from a package, contracts, events |
 | [Configuration](13-configuration.md) | Every config key |
 | [Schema](14-schema.md) | Every table and column |

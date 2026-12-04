@@ -54,6 +54,8 @@ it('starts a run over MCP and records the trigger as mcp', function (): void {
 });
 
 it('shares one implementation with the HTTP API', function (): void {
+    signInToApi();
+
     // Same idempotency key across both surfaces: they resolve the same Action,
     // so the second call cannot start a second run.
     $this->postJson('/impex/flows/linear/runs', [

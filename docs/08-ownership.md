@@ -188,7 +188,7 @@ channels/{channel}` authenticates each request with the channel's signing
 secret: an upstream has no user, so a policy there would lock out the senders
 the endpoint exists to receive.
 
-A dashboard such as Atrium v2 calls this API, so it asks the same policies and
+A dashboard such as Atrium 2.1 calls this API, so it asks the same policies and
 sees only what the signed-in user may. There is no operator mode that shows
 every run: to give operators that view, serve the API with `authorization` off
 on an operator-only route stack. See [Dashboard](11-dashboard.md#who-sees-what).

@@ -144,9 +144,14 @@ Or put a cron expression in `impex.schedule` keyed by slug. A row in
 `impex_flows` overrides that schedule and can disable the flow without a deploy.
 
 Over HTTP, `POST impex/flows/{flow}/runs` answers `202` with the run. Over MCP,
-`run-flow-tool` does the same — both call one Action. Add authentication middleware
-to `impex.routes.middleware` and `impex.mcp.web.middleware` before exposing
-either: they trigger and cancel workflows and read every recorded payload. With
+`run-flow-tool` does the same — both call one Action. The API signs in with
+Passport by default: `impex.routes.middleware` is `['api', 'auth:api']`
+(`laravel/passport` comes with Impex; run `php artisan passport:install`, put the
+`api` guard on the `passport` driver in `config/auth.php` and `HasApiTokens` on
+the user model; replace `auth:api` to keep another guard). Add auth middleware
+to `impex.mcp.web.middleware` too, such as `['api', 'auth:api']`, before enabling
+the web MCP transport: both trigger and cancel workflows and read every recorded
+payload. Tests sign in with `$this->actingAs($user, 'api')` or `Passport::actingAs($user)`. With
 `impex.authorization` on (the default), both act as the signed-in user: they
 list only the runs that user owns, attach them as `owner` of runs they start,
 and check every call against the model policies in `impex.policies` (a run's
@@ -172,12 +177,13 @@ repeat a side effect.
 
 Impex is a JSON API plus an MCP server; it ships no PHP UI, views or Blade,
 and no Impex class may use Atrium (an arch test checks it). For a UI, install
-Atrium v2: it loads the Atrium front-end module Impex ships (built JavaScript
+Atrium 2.1 (the module is built for shared API `2.0`; Atrium 2.0 refuses it): it loads the Atrium front-end module Impex ships (built JavaScript
 in `dist/atrium`, declared in `composer.json` under `extra.atrium`), which calls
 the API through the generated `@refactor-circus/impex-client` package. Its
 settings live under
 `atrium.integrations.impex.*` on Atrium's side, never in `config/impex.php`.
-`impex.routes.middleware` decides who may call the API, and with
+`impex.routes.middleware` decides who may call the API (`auth:api` by default,
+which Atrium 2.1's Passport `laravel_token` cookie satisfies), and with
 `impex.authorization` on every call asks the policies and lists only the
 caller's own runs. There is no operator mode: to show every run, serve the
 API with `impex.authorization` off on an operator-only route stack.
@@ -222,7 +228,7 @@ Read before executing:
 The package's own `docs/` directory carries the full reference: the DSL
 (`02-flows.md`), rollback (`04-rollback.md`), scale (`06-scale.md`),
 the ledger (`07-ledger.md`), the API, `openapi.json` and the client
-(`09-api.md`), MCP (`10-mcp.md`), the Atrium v2 UI (`11-dashboard.md`),
+(`09-api.md`), MCP (`10-mcp.md`), the Atrium 2.1 UI (`11-dashboard.md`),
 extending (`12-extending.md`), every config key (`13-configuration.md`),
 every table (`14-schema.md`), channels and transports (`18-channels.md`), and
 subscriptions (`19-subscriptions.md`).

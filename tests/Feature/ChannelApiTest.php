@@ -22,6 +22,8 @@ beforeEach(function (): void {
 });
 
 it('creates, changes and deletes a stored channel without ever returning its secrets', function (): void {
+    signInToApi();
+
     $created = $this->postJson('/impex/channels', [
         'name' => 'acme-webhook',
         'direction' => 'outbound',
@@ -50,6 +52,8 @@ it('creates, changes and deletes a stored channel without ever returning its sec
 });
 
 it('refuses a stored channel that would shadow a configured one, or names no transport', function (): void {
+    signInToApi();
+
     config()->set('impex.channels', ['erp' => ['direction' => 'inbound']]);
 
     $this->postJson('/impex/channels', ['name' => 'erp', 'direction' => 'inbound', 'transport' => 'http'])
@@ -61,6 +65,8 @@ it('refuses a stored channel that would shadow a configured one, or names no tra
 });
 
 it('rotates a secret, returning it once, and signs with both until the next rotation', function (): void {
+    signInToApi();
+
     Http::fake();
 
     ChannelModel::factory()->create([

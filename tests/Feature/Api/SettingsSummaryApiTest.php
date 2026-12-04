@@ -10,6 +10,8 @@ use RefactorCircus\Impex\Tests\Fixtures\Policies\RefusingRunPolicy;
 use Workbench\App\Models\User;
 
 it('answers with exactly the whitelisted settings', function (): void {
+    signInToApi();
+
     config()->set('impex.retention.host_days', 7);
     config()->set('impex.artifacts.secret', 'do-not-send');
     config()->set('impex.limits.lease_seconds', '600');

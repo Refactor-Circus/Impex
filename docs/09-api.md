@@ -5,7 +5,7 @@
 'routes' => [
     'enabled' => true,
     'prefix' => 'impex',
-    'middleware' => ['api'],
+    'middleware' => ['api', 'auth:api'],
     'channel_middleware' => ['api'],
     'subscriber_middleware' => ['api'],
 ],
@@ -19,10 +19,12 @@ Three surfaces, three middleware stacks:
 | Inbound channels | `impex/channels/{channel}` and custom paths | `channel_middleware` | Upstreams, authenticated by signature |
 | Subscriber API | `impex/subscriber/` | `subscriber_middleware`, then `ResolveSubscriber` | Subscribers, authenticated as OAuth clients |
 
-**Add authentication middleware before exposing these.** The operator API
-triggers and cancels workflows and reads every payload that has crossed the
-boundary. Put your OAuth middleware on `subscriber_middleware`; see
-[Subscriptions](19-subscriptions.md#the-subscriber-api).
+**The operator API signs in with Passport by default** (`auth:api`, the `api`
+guard on the `passport` driver; see [Installation](01-installation.md#exposing-the-api)):
+it triggers and cancels workflows and reads every payload that has crossed the
+boundary, so a guest gets `401`. Replace `auth:api` in `middleware` to keep
+another guard. Put your OAuth middleware on `subscriber_middleware` before
+exposing it; see [Subscriptions](19-subscriptions.md#the-subscriber-api).
 
 With `impex.authorization` on (the default), every operator call is also
 checked against the model policies in `impex.policies`: each user sees only the
@@ -622,7 +624,7 @@ const { data: hits } = await impex.GET('/search', { params: { query: { q: 'extra
 `operations` types are exported too. The package ships TypeScript source with
 no build step, and is not on an npm registry. Pin it as a git dependency on the
 Impex tag your host runs; npm cannot install a subfolder of a repository, so
-use pnpm (`github:refactor-circus/impex#v2.0.0&path:/client`) or Bun. See
+use pnpm (`github:refactor-circus/impex#v2.1.0&path:/client`) or Bun. See
 `client/README.md`.
 
 Both files are generated. After changing a route, request, Data or resource,

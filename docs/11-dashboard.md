@@ -1,9 +1,11 @@
 # Dashboard
 
 Impex ships no PHP UI. Since v2.0.0 it is a JSON API and an MCP server, and
-the optional dashboard is [Atrium v2](https://github.com/Refactor-Circus/Atrium).
+the optional dashboard is [Atrium](https://github.com/Refactor-Circus/Atrium).
+Since v2.1.0 the module needs Atrium 2.1 (shared API `2.0`); Atrium 2.0
+refuses it.
 
-## Atrium v2
+## Atrium 2.1
 
 Impex ships its own Atrium front-end module, which renders the screens,
 widgets, search and the settings panel that Impex 0.x drew itself: runs, a
@@ -19,8 +21,11 @@ API can never disagree.
 
 Install and configure the integration on Atrium's side. Its settings live under
 `atrium.integrations.impex.*` in Atrium's config, and Impex needs no setting
-of its own beyond keeping its API on (`impex.routes.enabled`, the default). See
-Atrium v2's documentation for the setup.
+of its own beyond keeping its API on (`impex.routes.enabled`, the default).
+Atrium 2.1's page signs in to Passport's `api` guard with the `laravel_token`
+cookie, which Impex's default `auth:api` route middleware accepts; with
+another guard on `impex.routes.middleware`, make sure the page's requests
+satisfy it. See Atrium 2.1's documentation for the setup.
 
 ## What it reads
 

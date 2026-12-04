@@ -126,7 +126,8 @@ it('leaves the API to the route middleware while authorization is off', function
 
     $run = app(Impex::class)->run('linear', [1]);
 
-    $this->getJson('/impex/runs/'.$run->id)->assertOk();
+    // Bob owns nothing, yet reads the run: the route middleware decides.
+    $this->actingAs($this->bob)->getJson('/impex/runs/'.$run->id)->assertOk();
     mcpTool(ShowRunTool::class, ['run' => $run->id])->assertOk();
 });
 

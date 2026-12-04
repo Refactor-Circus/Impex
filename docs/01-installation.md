@@ -50,14 +50,32 @@ it the ledger and the event sequence grow forever.
 | `impex` | both of the above |
 
 Impex ships no views, translations or assets: it has no UI of its own. For a
-dashboard, install Atrium v2 and set up its Impex integration on Atrium's side;
+dashboard, install Atrium 2.1 and set up its Impex integration on Atrium's side;
 it calls Impex's JSON API. See [Dashboard](11-dashboard.md).
 
 ## Exposing the API
 
-The JSON API is on by default (`impex.routes.enabled`) under `impex/`. Add
-your authentication middleware before exposing it, because it triggers and
-cancels workflows and reads every payload that has crossed the boundary:
+The JSON API is on by default (`impex.routes.enabled`) under `impex/`, and
+it signs in with Passport by default (`impex.routes.middleware` is
+`['api', 'auth:api']`), because it triggers and cancels workflows and reads
+every payload that has crossed the boundary. `laravel/passport` comes with
+Impex; install it once in the host:
+
+```bash
+php artisan passport:install
+```
+
+```php
+// config/auth.php
+'guards' => [
+    'api' => ['driver' => 'passport', 'provider' => 'users'],
+],
+```
+
+and add `Laravel\Passport\HasApiTokens` to your user model. Atrium 2.1's page
+runs Passport's `CreateFreshApiToken`, so the Impex module signs in with
+Passport's `laravel_token` cookie; other clients send a Passport access token.
+To keep another guard, replace `auth:api`:
 
 ```php
 // config/impex.php

@@ -27,7 +27,8 @@ it('describes the API, the OpenAPI document, the client and Atrium v2 in the REA
         ->toContain('impex/stats')
         ->toContain('impex/search')
         ->toContain('impex/settings-summary')
-        ->toContain('Atrium v2');
+        ->toContain('Atrium 2.1')
+        ->toContain('auth:api');
 });
 
 it('drops the Atrium install and config instructions from the README', function (): void {
@@ -87,9 +88,10 @@ it('documents the three dashboard endpoints and the client in the API doc', func
         ->toContain('client:generate');
 });
 
-it('points the dashboard doc at Atrium v2', function (): void {
+it('points the dashboard doc at Atrium 2.1', function (): void {
     expect(packageDoc('docs/11-dashboard.md'))
-        ->toContain('Atrium v2')
+        ->toContain('Atrium 2.1')
+        ->toContain('auth:api')
         ->toContain('atrium.integrations.impex')
         ->toContain('@refactor-circus/impex-client')
         ->not->toContain('composer require refactor-circus/atrium')

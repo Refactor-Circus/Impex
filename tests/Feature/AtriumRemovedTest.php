@@ -56,7 +56,7 @@ it('has no ui or atrium config, and keeps the cortex and routes keys', function 
         ->and(config('impex.routes'))->toBe([
             'enabled' => true,
             'prefix' => 'impex',
-            'middleware' => ['api'],
+            'middleware' => ['api', 'auth:api'],
             'channel_middleware' => ['api'],
             'subscriber_middleware' => ['api'],
         ]);

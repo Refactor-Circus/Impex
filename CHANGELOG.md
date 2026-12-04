@@ -1,6 +1,29 @@
 # Release Notes
 
-## [Unreleased](https://github.com/Refactor-Circus/Impex/compare/v2.0.0...main)
+## [Unreleased](https://github.com/Refactor-Circus/Impex/compare/v2.1.0...main)
+
+## [v2.1.0](https://github.com/Refactor-Circus/Impex/compare/v2.0.0...v2.1.0) - Unreleased
+
+Impex moves to Atrium 2.1, released with the rest of the suite. Atrium 2.1's front end is Nuxt 4 with shared API `2.0`, and its API signs in with Passport, so Impex's Atrium module is rebuilt against the 2.1 SDK and Impex's operator API now signs in with Passport by default too.
+
+### Breaking
+
+- **The Atrium module needs Atrium 2.1.** `dist/atrium/` is built against the Atrium 2.1 SDK and declares shared API `2.0` (`dist/atrium/build.json`). Atrium 2.0 refuses it; Atrium 2.1 refuses a module built for `1.x`. Upgrade Atrium with Impex.
+- **The operator API needs Passport's `auth:api`.** `impex.routes.middleware` now defaults to `['api', 'auth:api']` (it was `['api']`), so a guest gets `401`. The inbound channel endpoints (`impex.routes.channel_middleware`, signature-authenticated) and the subscriber API (`impex.routes.subscriber_middleware`, where a vendor's OAuth client-credentials token has no user for `auth:api`) keep `['api']`; put your OAuth middleware on the subscriber stack before exposing it, as before.
+- **`laravel/passport` is required** (`^13.12`).
+
+### Upgrading
+
+1. Upgrade Atrium to 2.1 together with Impex 2.1 (and the rest of the suite at 2.1).
+2. Install Passport once in the host: `php artisan passport:install`, put the `api` guard on the `passport` driver in `config/auth.php` (`'api' => ['driver' => 'passport', 'provider' => 'users']`) and add `Laravel\Passport\HasApiTokens` to the user model. Atrium 2.1's page runs `CreateFreshApiToken`, so the Impex module signs in with Passport's `laravel_token` cookie; other API clients send a Passport access token.
+3. To keep another guard, publish the config and set `impex.routes.middleware` yourself, for example `['api', 'auth:sanctum']`. A published `config/impex.php` that already sets `middleware` keeps its value.
+4. Tests that call the operator API sign in to the `api` guard: `$this->actingAs($user, 'api')` or `Passport::actingAs($user)`.
+
+### Changed
+
+- `refactor-circus/keystone` (and `refactor-circus/cortex`, a development dependency) are required at `^2.1`; the branch alias is `2.1.x-dev`.
+- `openapi.json` documents the `401` answer on every operator operation, and its version is `2.1.0`; `@refactor-circus/impex-client` is `2.1.0` (`github:refactor-circus/impex#v2.1.0&path:/client`).
+- The MCP web transport's documented middleware example is `['api', 'auth:api']`; it still ships disabled with no middleware.
 
 ## [v2.0.0](https://github.com/Refactor-Circus/Impex/compare/v0.1.0...v2.0.0) - 2026-11-28
 

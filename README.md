@@ -22,11 +22,11 @@ uses Impex by registering a stream; Impex does not know it exists.
 Impex 2 ships two surfaces and no PHP UI: a JSON API, described by the
 committed `openapi.json` and the typed `@refactor-circus/impex-client`
 TypeScript package, and an MCP server. Both call the same Actions. The optional
-UI is [Atrium v2](#ui-atrium-v2-optional), which loads Impex's own Atrium
+UI is [Atrium 2.1](#ui-atrium-21-optional), which loads Impex's own Atrium
 front-end module (built JavaScript in `dist/atrium`) and renders Impex through
 that client.
 
-> **Status: v2.0.0.** Everything below is built and tested: engine, ledger,
+> **Status: v2.1.0.** Everything below is built and tested: engine, ledger,
 > JSON API, OpenAPI document, TypeScript client and MCP server.
 
 ## Installation
@@ -37,6 +37,38 @@ php artisan vendor:publish --tag=impex-migrations
 php artisan vendor:publish --tag=impex-config
 php artisan migrate
 ```
+
+The operator API signs in with [Passport](https://laravel.com/docs/passport)
+by default (`impex.routes.middleware` is `['api', 'auth:api']`), and
+`laravel/passport` comes with Impex. Install it once in the host:
+
+```bash
+php artisan passport:install
+```
+
+```php
+// config/auth.php
+'guards' => [
+    'api' => ['driver' => 'passport', 'provider' => 'users'],
+],
+```
+
+```php
+use Laravel\Passport\HasApiTokens;
+
+class User extends Authenticatable
+{
+    use HasApiTokens;
+}
+```
+
+Atrium 2.1's page runs Passport's `CreateFreshApiToken`, so the Impex module
+reaches the API with Passport's `laravel_token` cookie and no extra setup. An
+API client sends a Passport access token as `Authorization: Bearer ...`. To keep
+another guard, publish the config and replace `auth:api` in
+`impex.routes.middleware`, for example `['api', 'auth:sanctum']`. The inbound
+channel endpoints (`impex.routes.channel_middleware`) stay `['api']`: they
+authenticate each request with the channel's signing secret.
 
 Put the sweep on the schedule. **Without it, any run that sleeps or waits on a
 signal past the queue's delay ceiling never wakes:**
@@ -394,7 +426,9 @@ Impex::streams()->publish('orders', $order->number, 'order.shipped', $payload); 
 
 Subscribers authenticate as OAuth clients on their own API, under
 `/impex/subscriber` (set `impex.routes.subscriber_middleware` to your OAuth
-middleware; the subscriber is found by the token's client):
+middleware, such as `['api', 'auth:api']` for user tokens or Passport's client
+middleware for client-credentials tokens; it stays `['api']` by default, so name
+one before exposing it. The subscriber is found by the token's client):
 
 ```http
 POST /impex/subscriber/subscriptions
@@ -477,9 +511,10 @@ Every endpoint is one line: validation rules come from an Action's static
 `rules()`, and the request's `persist()` calls that same Action. The MCP surface
 calls the same Actions, so the two cannot drift.
 
-**Add authentication middleware before exposing any of this.** The default
-`impex.routes.middleware` is `['api']` — these endpoints trigger and cancel
-workflows and read every payload that has crossed the boundary.
+**These endpoints sign in with Passport by default.** `impex.routes.middleware`
+is `['api', 'auth:api']` (see [Installation](#installation)): they trigger and
+cancel workflows and read every payload that has crossed the boundary, so a
+guest gets `401`. Replace `auth:api` there to use another guard.
 
 With `impex.authorization` on (the default), every API call and MCP tool acts as the
 authenticated user: they list only the runs they own, own the runs they start,
@@ -515,7 +550,7 @@ const { data: runs } = await impex.GET('/search', { params: { query: { q: 'impor
 
 It ships TypeScript source, with no build step, and is not on an npm registry:
 pin it as a git dependency on the Impex release tag, with a package manager
-that can install a subfolder (pnpm: `github:refactor-circus/impex#v2.0.0&path:/client`).
+that can install a subfolder (pnpm: `github:refactor-circus/impex#v2.1.0&path:/client`).
 See [client/README.md](client/README.md).
 
 Both are generated, never edited by hand. After changing a route, a request or
@@ -541,7 +576,7 @@ a tool.
 ```php
 // config/impex.php — both transports ship disabled
 'mcp' => [
-    'web' => ['enabled' => true, 'route' => 'mcp/impex', 'middleware' => ['auth:sanctum']],
+    'web' => ['enabled' => true, 'route' => 'mcp/impex', 'middleware' => ['api', 'auth:api']],
     'local' => ['enabled' => true, 'handle' => 'impex'],
 ],
 ```
@@ -595,10 +630,11 @@ About how it works:
 - **Your config wins:** a name already registered with Cortex, for example in your own `config/cortex.php`, is left alone.
 - **Tool list from the server:** the tools come from `ImpexServer::TOOLS`, which is also the catalog the server serves, so a tool added to Impex reaches Cortex without any change in your app.
 
-## UI: Atrium v2 (optional)
+## UI: Atrium 2.1 (optional)
 
-Impex ships no PHP UI. [Atrium v2](https://github.com/Refactor-Circus/Atrium)
-is the optional one. Impex ships its Atrium front-end module: the pages for
+Impex ships no PHP UI. [Atrium 2.1](https://github.com/Refactor-Circus/Atrium)
+is the optional one; the module is built against its SDK for shared API `2.0`,
+and Atrium 2.0 refuses it. Impex ships its Atrium front-end module: the pages for
 runs, the ledger, flows, channels and subscriptions, the dashboard widgets,
 search and the settings panel, built from `atrium/` into the committed
 `dist/atrium/` (JavaScript and CSS only) and declared in `composer.json` under
@@ -632,7 +668,7 @@ diffs it. The module's components compose Nuxt UI (`UTable`, `UForm`,
 enforces it.
 
 What a viewer sees follows the API's own authorization: `impex.routes.middleware`
-decides who may call it, and with `impex.authorization` on each call is checked
+(`auth:api` by default, which Atrium 2.1's Passport cookie satisfies) decides who may call it, and with `impex.authorization` on each call is checked
 against the policies in `impex.policies` and scoped to the caller's own runs.
 There is no operator mode that shows every run yet; a host that needs one can
 serve the API with `impex.authorization` off on an operator-only route stack.

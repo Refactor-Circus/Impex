@@ -28,6 +28,8 @@ function useStatsPolicy(string $model, string $policy): void
 }
 
 it('answers with run and message stats', function (): void {
+    signInToApi();
+
     $failed = RunModel::factory()->create(['status' => RunStatus::Failed, 'finished_at' => Carbon::now()]);
     RunModel::factory()->create(['status' => RunStatus::Running]);
     MessageModel::factory()->create(['direction' => Direction::Inbound]);

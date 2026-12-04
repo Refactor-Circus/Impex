@@ -211,16 +211,18 @@ config that lists only some tables keeps the defaults for the rest.
 |---|---|
 | `enabled` | `true` |
 | `prefix` | `'impex'` |
-| `middleware` | `['api']` |
+| `middleware` | `['api', 'auth:api']` |
 | `channel_middleware` | `['api']` |
 | `subscriber_middleware` | `['api']` |
 
 The operator API under `{prefix}` is described by `openapi.json` and the
 `@refactor-circus/impex-client` package (see
 [HTTP API](09-api.md#openapi-and-the-typescript-client)); a UI such as Atrium
-v2 reads it, so keep `enabled` on to serve one.
+2.1 reads it, so keep `enabled` on to serve one.
 
-Add authentication to `middleware` before exposing these. `channel_middleware`
+`middleware` signs in with Passport (`auth:api`, the `api` guard on the
+`passport` driver; see [Installation](01-installation.md#exposing-the-api));
+replace `auth:api` to keep another guard. `channel_middleware`
 is the separate stack for the inbound channel receive endpoints, which
 authenticate with the channel's signing secret rather than a user, so keep
 operator authentication off it and add a throttle of your own.

@@ -433,10 +433,15 @@ return [
     | HTTP API Routes
     |--------------------------------------------------------------------------
     |
-    | The prefix and middleware applied to the Impex API routes. Add
-    | authentication middleware before exposing these in production —
-    | they trigger and cancel workflows and expose the ledger of every
-    | payload that has crossed the application boundary.
+    | The prefix and middleware applied to the Impex API routes. They
+    | trigger and cancel workflows and expose the ledger of every payload
+    | that has crossed the application boundary, so they sign in with
+    | Passport by default: `auth:api` is the `api` guard on the `passport`
+    | driver (`php artisan passport:install`, the guard in config/auth.php,
+    | `HasApiTokens` on the user model). A first-party page that runs
+    | Passport's `CreateFreshApiToken` signs in with its `laravel_token`
+    | cookie. To keep another guard, replace `auth:api` here, such as
+    | ['api', 'auth:sanctum'].
     |
     | The operator API is described by `openapi.json` at the package root
     | and the `@refactor-circus/impex-client` TypeScript package.
@@ -453,15 +458,18 @@ return [
     'routes' => [
         'enabled' => true,
         'prefix' => 'impex',
-        'middleware' => ['api'],
+        'middleware' => ['api', 'auth:api'],
         'channel_middleware' => ['api'],
 
         /*
         | The subscriber API, under `{prefix}/subscriber`, where vendors and
         | partners manage their own subscriptions and read their feed. Put
-        | your OAuth middleware here, such as ['api', 'auth:api'] or
-        | ['api', 'client:impex'] for client-credentials tokens; the
-        | subscriber is then found by the token's OAuth client.
+        | your OAuth middleware here, such as ['api', 'auth:api'] for user
+        | tokens or Passport's client middleware for client-credentials
+        | tokens (which `auth:api` refuses, having no user); the subscriber
+        | is then found by the token's OAuth client. It stays ['api'] by
+        | default because which token a vendor holds is the application's
+        | choice, but it must name one before the subscriber API is exposed.
         */
 
         'subscriber_middleware' => ['api'],
@@ -474,8 +482,9 @@ return [
     |
     | Impex exposes the same operations over MCP as over HTTP: both surfaces
     | call one Action, so they cannot drift. Both transports ship disabled.
-    | When enabling the web transport, add auth middleware — the server
-    | triggers and cancels workflows and reads every recorded payload.
+    | When enabling the web transport, add auth middleware, such as
+    | ['api', 'auth:api'] for Passport — the server triggers and cancels
+    | workflows and reads every recorded payload.
     |
     */
 
