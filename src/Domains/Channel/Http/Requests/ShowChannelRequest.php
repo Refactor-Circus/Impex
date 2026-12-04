@@ -19,10 +19,12 @@ final class ShowChannelRequest extends Request
         }
 
         // A configured channel has no model and no owner: it is the
-        // application's, readable by anyone signed in.
+        // application's, readable with `impex.channels.view`.
         $stored = ChannelModel::query()->where('name', $this->name())->first();
 
-        return ! $stored instanceof ChannelModel || $this->allows('view', $stored);
+        return $stored instanceof ChannelModel
+            ? $this->allows('view', $stored)
+            : $this->allows('viewConfigured', ChannelModel::class);
     }
 
     public function persist(): JsonResponse

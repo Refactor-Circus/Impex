@@ -1,6 +1,38 @@
 # Release Notes
 
-## [Unreleased](https://github.com/Refactor-Circus/Impex/compare/v2.0.0...main)
+## [Unreleased](https://github.com/Refactor-Circus/Impex/compare/v2.1.0...main)
+
+## [v2.1.0](https://github.com/Refactor-Circus/Impex/compare/v2.0.0...v2.1.0) - Unreleased
+
+Impex moves to Atrium 2.1, released with the rest of the suite. Atrium 2.1's front end is Nuxt 4 with shared API `2.0`, and its API signs in with Passport, so Impex's Atrium module is rebuilt against the 2.1 SDK and Impex's operator API now signs in with Passport by default too.
+
+### Breaking
+
+- **The Atrium module needs Atrium 2.1.** `dist/atrium/` is built against the Atrium 2.1 SDK and declares shared API `2.0` (`dist/atrium/build.json`). Atrium 2.0 refuses it; Atrium 2.1 refuses a module built for `1.x`. Upgrade Atrium with Impex.
+- **The operator API needs Passport's `auth:api`.** `impex.routes.middleware` now defaults to `['api', 'auth:api']` (it was `['api']`), so a guest gets `401`. The inbound channel endpoints (`impex.routes.channel_middleware`, signature-authenticated) keep `['api']`; the subscriber API, where a vendor's client-credentials token has no user for `auth:api`, gets Passport's token check instead (below).
+- **`laravel/passport` is required** (`^13.12`).
+- **Impex checks its own permissions.** Impex now defines 27 abilities in Keystone's `Abilities` (`ImpexAbilities`; see the README's Permissions table) and its policies ask them. Ownership still allows on its own: a run's owners may do anything with it, and whoever created a channel or subscriber may manage it and its subscriptions. Everything that was open to anyone signed in now needs an ability: listing runs, messages, channels, subscribers and subscriptions (`impex.*.view`, or owning one; listing runs also passes with `impex.runs.start`, channels with `impex.channels.create`, subscribers with `impex.subscribers.create`), starting a flow (`impex.runs.start`), reading the flow catalogue (`impex.flows.view`), reading the application's channels (`impex.channels.view`), creating channels and subscribers (`impex.channels.create`, `impex.subscribers.create`), listing streams on the operator API and over MCP (`impex.streams.view`), the settings summary (`impex.settings.view`, it was `viewAny` on runs) and the whole history (`impex.audit.view`; one record's history needs `view` on it). A holder of a `view` ability lists every record, not only their own. Exporting a subscription asks the new `export` policy method (it was `update`), and listing deliveries `viewAny` on `DeliveryModel` with the subscription (it was `view` on the subscription). Without a role store, Keystone asks your Gate, which denies an ability nobody defined.
+- **The subscriber API verifies the token by default.** `impex.routes.subscriber_middleware` now defaults to `['api', CheckToken::class]` (Passport's `Laravel\Passport\Http\Middleware\CheckToken`); it was `['api']`, under which `OAuthClientResolver` took the client from a bearer token's `aud` claim that nothing had verified, so a forged token could act as any subscriber. A published config that sets the key keeps its value: make sure it names OAuth middleware.
+
+### Upgrading
+
+1. Upgrade Atrium to 2.1 together with Impex 2.1 (and the rest of the suite at 2.1).
+2. Install Passport once in the host: `php artisan passport:install`, put the `api` guard on the `passport` driver in `config/auth.php` (`'api' => ['driver' => 'passport', 'provider' => 'users']`) and add `Laravel\Passport\HasApiTokens` to the user model. Atrium 2.1's page runs `CreateFreshApiToken`, so the Impex module signs in with Passport's `laravel_token` cookie; other API clients send a Passport access token.
+3. To keep another guard, publish the config and set `impex.routes.middleware` yourself, for example `['api', 'auth:sanctum']`. A published `config/impex.php` that already sets `middleware` keeps its value.
+4. Tests that call the operator API sign in to the `api` guard: `$this->actingAs($user, 'api')` or `Passport::actingAs($user)`.
+5. Grant the new permissions. With refactor-circus/guardian, run `php artisan guardian:sync-permissions` to create them, then grant them to your existing roles by hand (new built-in roles get their `grantTo` abilities automatically: `admin` all of them, `member` `impex.flows.view`). Without a role store, define them on the Gate (`Gate::define('impex.runs.start', ...)`, or a `Gate::before` for your operators). Users who start flows need `impex.runs.start`; operators who saw every run with authorization off on an operator stack can now hold `impex.runs.view` and `impex.messages.view` instead.
+6. If you published `config/impex.php` with `'subscriber_middleware' => ['api']`, change it to `['api', \Laravel\Passport\Http\Middleware\CheckToken::class]` or your own OAuth middleware. Tests that call the subscriber API with a stand-in resolver can skip the check with `$this->withoutMiddleware(CheckToken::class)`.
+
+### Changed
+
+- `refactor-circus/keystone` (and `refactor-circus/cortex`, a development dependency) are required at `^2.1`; the branch alias is `2.1.x-dev`.
+- `openapi.json` documents the `401` answer on every operator operation, and its version is `2.1.0`; `@refactor-circus/impex-client` is `2.1.0` (`github:refactor-circus/impex#v2.1.0&path:/client`).
+- The MCP web transport's documented middleware example is `['api', 'auth:api']`; it still ships disabled with no middleware.
+
+### Added
+
+- `RefactorCircus\Impex\Support\Authorization\ImpexAbilities`: the `impex.*` abilities with descriptions and default roles, defined from `ImpexServiceProvider::boot()`, and `viewer()`, which lifts the "only your own" limit from a listing for a holder of its `view` ability.
+- Policy methods `RunPolicy::viewSettings()`, `ChannelPolicy::viewConfigured()`, `SubscriptionPolicy::export()` and `SubscriptionPolicy::viewStreams()`; `DeliveryPolicy::viewAny()` takes the subscription.
 
 ## [v2.0.0](https://github.com/Refactor-Circus/Impex/compare/v0.1.0...v2.0.0) - 2026-11-28
 

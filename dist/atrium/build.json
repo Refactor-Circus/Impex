@@ -1,6 +1,6 @@
 {
   "key": "impex",
-  "shared_api": "1.0",
+  "shared_api": "2.0",
   "root": "../../atrium",
   "inputs": [
     "src",
@@ -9,5 +9,5 @@
     "vite.config.ts",
     "pnpm-lock.yaml"
   ],
-  "hash": "657378f973f75e796f75d97de8e49698f7d7d7e18d036a3c25e4bcc89c9ecf95"
+  "hash": "a878283f333e7069256e62cb5a43efb7923104d73355320445cdddbfcfed254a"
 }

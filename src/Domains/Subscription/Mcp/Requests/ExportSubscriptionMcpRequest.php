@@ -12,7 +12,7 @@ final class ExportSubscriptionMcpRequest extends SubscriptionMcpRequest
 {
     protected function authorize(): bool
     {
-        return parent::authorize() && $this->allows('update', $this->subscription());
+        return parent::authorize() && $this->allows('export', $this->subscription());
     }
 
     protected function rules(): array

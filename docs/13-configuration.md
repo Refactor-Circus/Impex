@@ -211,25 +211,30 @@ config that lists only some tables keeps the defaults for the rest.
 |---|---|
 | `enabled` | `true` |
 | `prefix` | `'impex'` |
-| `middleware` | `['api']` |
+| `middleware` | `['api', 'auth:api']` |
 | `channel_middleware` | `['api']` |
-| `subscriber_middleware` | `['api']` |
+| `subscriber_middleware` | `['api', CheckToken::class]` |
 
 The operator API under `{prefix}` is described by `openapi.json` and the
 `@refactor-circus/impex-client` package (see
 [HTTP API](09-api.md#openapi-and-the-typescript-client)); a UI such as Atrium
-v2 reads it, so keep `enabled` on to serve one.
+2.1 reads it, so keep `enabled` on to serve one.
 
-Add authentication to `middleware` before exposing these. `channel_middleware`
+`middleware` signs in with Passport (`auth:api`, the `api` guard on the
+`passport` driver; see [Installation](01-installation.md#exposing-the-api));
+replace `auth:api` to keep another guard. `channel_middleware`
 is the separate stack for the inbound channel receive endpoints, which
 authenticate with the channel's signing secret rather than a user, so keep
 operator authentication off it and add a throttle of your own.
 
 `subscriber_middleware` is the stack for the subscriber API under
 `{prefix}/subscriber`, where vendors and partners manage their own
-subscriptions. Put your OAuth middleware here, such as `['api', 'auth:api']`,
-or `['api', 'client:impex']` for client-credentials tokens; the subscriber is
-then found by the token's OAuth client (`subscriptions.resolver`).
+subscriptions. Passport's `CheckToken` verifies the bearer token, a
+client-credentials or a user token, and the subscriber is then found by the
+token's OAuth client (`subscriptions.resolver`). Replace it with your own
+OAuth middleware, such as `['api', 'auth:api']` for user tokens alone, but
+never leave the stack with none: the resolver reads the token's client
+without checking its signature.
 
 ## `mcp`
 

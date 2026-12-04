@@ -249,6 +249,8 @@ it('backs off a failing endpoint without moving the cursor, then switches it off
 });
 
 it('serves the same events from the feed, a page at a time', function (): void {
+    signInToApi();
+
     $subscription = subscribe([])['subscription'];
 
     foreach (['A', 'B', 'C'] as $i => $sku) {
@@ -392,6 +394,8 @@ it('reports a lock it cannot release instead of failing a finished delivery', fu
 });
 
 it('creates a subscription for the subscriber the operator API names', function (): void {
+    signInToApi();
+
     $subscriber = SubscriberModel::query()->create(['name' => 'Vendor']);
 
     $this->postJson("/impex/subscribers/{$subscriber->id}/subscriptions", [

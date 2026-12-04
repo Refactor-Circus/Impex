@@ -19,6 +19,6 @@ final class ExportSubscriptionRequest extends SubscriptionRequest
 
     protected function allowsOperator(): bool
     {
-        return $this->allows('update', $this->subscription());
+        return $this->allows('export', $this->subscription());
     }
 }

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Laravel\Passport\Http\Middleware\CheckToken;
 use RefactorCircus\Impex\Domains\Artifact\Models\ArtifactModel;
 use RefactorCircus\Impex\Domains\Artifact\Policies\ArtifactPolicy;
 use RefactorCircus\Impex\Domains\Batch\Models\BatchItemModel;
@@ -332,8 +333,9 @@ return [
     |--------------------------------------------------------------------------
     |
     | When on, every call acts as the authenticated user: they list only the
-    | runs they own (and those runs' messages), own the runs they start, and
-    | every call is checked against the policies below. Turn it off only for
+    | runs they own (and those runs' messages) unless they hold the ability
+    | to view every one, own the runs they start, and every call is checked
+    | against the policies below. Turn it off only for
     | a trusted operator surface, where the route middleware is the only
     | check. The inbound channel endpoints are never user-authorized — they
     | authenticate with the channel's signature.
@@ -369,10 +371,13 @@ return [
     |
     | The policy the Gate uses for each model. With authorization on, the
     | JSON API and MCP tools check every call against these. By default a
-    | run's owners may do anything with it and everyone else is denied;
-    | steps, owners, signals, timers, batches, messages and artifacts follow
-    | their run through the Gate. Point a model at your own class to replace
-    | its policy.
+    | run's owners may do anything with it, and whoever created a channel or
+    | subscriber may manage it; everyone else needs the matching `impex.*`
+    | ability (see the README's Permissions table), asked through the
+    | installed role store or, without one, your Gate. Steps, owners,
+    | signals, timers, batches, messages and artifacts follow their run, and
+    | subscriptions and deliveries their subscriber, through the Gate. Point
+    | a model at your own class to replace its policy.
     |
     */
 
@@ -433,10 +438,15 @@ return [
     | HTTP API Routes
     |--------------------------------------------------------------------------
     |
-    | The prefix and middleware applied to the Impex API routes. Add
-    | authentication middleware before exposing these in production —
-    | they trigger and cancel workflows and expose the ledger of every
-    | payload that has crossed the application boundary.
+    | The prefix and middleware applied to the Impex API routes. They
+    | trigger and cancel workflows and expose the ledger of every payload
+    | that has crossed the application boundary, so they sign in with
+    | Passport by default: `auth:api` is the `api` guard on the `passport`
+    | driver (`php artisan passport:install`, the guard in config/auth.php,
+    | `HasApiTokens` on the user model). A first-party page that runs
+    | Passport's `CreateFreshApiToken` signs in with its `laravel_token`
+    | cookie. To keep another guard, replace `auth:api` here, such as
+    | ['api', 'auth:sanctum'].
     |
     | The operator API is described by `openapi.json` at the package root
     | and the `@refactor-circus/impex-client` TypeScript package.
@@ -453,18 +463,21 @@ return [
     'routes' => [
         'enabled' => true,
         'prefix' => 'impex',
-        'middleware' => ['api'],
+        'middleware' => ['api', 'auth:api'],
         'channel_middleware' => ['api'],
 
         /*
         | The subscriber API, under `{prefix}/subscriber`, where vendors and
-        | partners manage their own subscriptions and read their feed. Put
-        | your OAuth middleware here, such as ['api', 'auth:api'] or
-        | ['api', 'client:impex'] for client-credentials tokens; the
-        | subscriber is then found by the token's OAuth client.
+        | partners manage their own subscriptions and read their feed. The
+        | subscriber is found by the OAuth client the request's token names,
+        | so the token must be verified here first. By default Passport's
+        | CheckToken validates the bearer token, a client-credentials token
+        | or a user token alike. Replace it with your own OAuth middleware,
+        | such as ['api', 'auth:api'] for user tokens alone, but never leave
+        | the stack without one: ['api'] alone lets anyone claim any client.
         */
 
-        'subscriber_middleware' => ['api'],
+        'subscriber_middleware' => ['api', CheckToken::class],
     ],
 
     /*
@@ -474,8 +487,9 @@ return [
     |
     | Impex exposes the same operations over MCP as over HTTP: both surfaces
     | call one Action, so they cannot drift. Both transports ship disabled.
-    | When enabling the web transport, add auth middleware — the server
-    | triggers and cancels workflows and reads every recorded payload.
+    | When enabling the web transport, add auth middleware, such as
+    | ['api', 'auth:api'] for Passport — the server triggers and cancels
+    | workflows and reads every recorded payload.
     |
     */
 

@@ -11,6 +11,8 @@ use RefactorCircus\Impex\Tests\Fixtures\Policies\RefusingRunPolicy;
 use Workbench\App\Models\User;
 
 it('answers with the matching runs as a run collection', function (): void {
+    signInToApi();
+
     $older = RunModel::factory()->create(['flow' => 'sync-orders', 'created_at' => Carbon::now()->subMinute()]);
     $newer = RunModel::factory()->create(['flow' => 'sync-orders', 'created_at' => Carbon::now()]);
     RunModel::factory()->create(['flow' => 'sync-customers']);
@@ -26,6 +28,8 @@ it('answers with the matching runs as a run collection', function (): void {
 });
 
 it('trims the query and applies the limit', function (): void {
+    signInToApi();
+
     RunModel::factory()->count(3)->create(['flow' => 'sync-orders']);
 
     $this->getJson(route('impex.search.index', ['q' => '  orders  ', 'limit' => 2]))
@@ -34,6 +38,8 @@ it('trims the query and applies the limit', function (): void {
 });
 
 it('rejects a missing, blank or overlong query', function (array $query): void {
+    signInToApi();
+
     $this->getJson(route('impex.search.index', $query))
         ->assertUnprocessable()
         ->assertJsonValidationErrors('q');
@@ -44,12 +50,16 @@ it('rejects a missing, blank or overlong query', function (array $query): void {
 ]);
 
 it('accepts a 255-character query', function (): void {
+    signInToApi();
+
     $this->getJson(route('impex.search.index', ['q' => str_repeat('a', 255)]))
         ->assertOk()
         ->assertJsonCount(0, 'data');
 });
 
 it('rejects a limit out of range or not an integer', function (mixed $limit): void {
+    signInToApi();
+
     $this->getJson(route('impex.search.index', ['q' => 'orders', 'limit' => $limit]))
         ->assertUnprocessable()
         ->assertJsonValidationErrors('limit');

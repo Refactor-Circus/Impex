@@ -22,11 +22,11 @@ uses Impex by registering a stream; Impex does not know it exists.
 Impex 2 ships two surfaces and no PHP UI: a JSON API, described by the
 committed `openapi.json` and the typed `@refactor-circus/impex-client`
 TypeScript package, and an MCP server. Both call the same Actions. The optional
-UI is [Atrium v2](#ui-atrium-v2-optional), which loads Impex's own Atrium
+UI is [Atrium 2.1](#ui-atrium-21-optional), which loads Impex's own Atrium
 front-end module (built JavaScript in `dist/atrium`) and renders Impex through
 that client.
 
-> **Status: v2.0.0.** Everything below is built and tested: engine, ledger,
+> **Status: v2.1.0.** Everything below is built and tested: engine, ledger,
 > JSON API, OpenAPI document, TypeScript client and MCP server.
 
 ## Installation
@@ -37,6 +37,38 @@ php artisan vendor:publish --tag=impex-migrations
 php artisan vendor:publish --tag=impex-config
 php artisan migrate
 ```
+
+The operator API signs in with [Passport](https://laravel.com/docs/passport)
+by default (`impex.routes.middleware` is `['api', 'auth:api']`), and
+`laravel/passport` comes with Impex. Install it once in the host:
+
+```bash
+php artisan passport:install
+```
+
+```php
+// config/auth.php
+'guards' => [
+    'api' => ['driver' => 'passport', 'provider' => 'users'],
+],
+```
+
+```php
+use Laravel\Passport\HasApiTokens;
+
+class User extends Authenticatable
+{
+    use HasApiTokens;
+}
+```
+
+Atrium 2.1's page runs Passport's `CreateFreshApiToken`, so the Impex module
+reaches the API with Passport's `laravel_token` cookie and no extra setup. An
+API client sends a Passport access token as `Authorization: Bearer ...`. To keep
+another guard, publish the config and replace `auth:api` in
+`impex.routes.middleware`, for example `['api', 'auth:sanctum']`. The inbound
+channel endpoints (`impex.routes.channel_middleware`) stay `['api']`: they
+authenticate each request with the channel's signing secret.
 
 Put the sweep on the schedule. **Without it, any run that sleeps or waits on a
 signal past the queue's delay ceiling never wakes:**
@@ -393,8 +425,12 @@ Impex::streams()->publish('orders', $order->number, 'order.shipped', $payload); 
 ```
 
 Subscribers authenticate as OAuth clients on their own API, under
-`/impex/subscriber` (set `impex.routes.subscriber_middleware` to your OAuth
-middleware; the subscriber is found by the token's client):
+`/impex/subscriber`. `impex.routes.subscriber_middleware` defaults to
+`['api', CheckToken::class]` (Passport's `Laravel\Passport\Http\Middleware\CheckToken`),
+which verifies the bearer token, client-credentials or user alike; the
+subscriber is then found by the token's client. Replace it with your own OAuth
+middleware if you like, such as `['api', 'auth:api']` for user tokens alone,
+but never with `['api']` alone, which verifies no token:
 
 ```http
 POST /impex/subscriber/subscriptions
@@ -462,8 +498,10 @@ Three read endpoints serve a dashboard, so a UI never computes them itself:
 | `GET impex/search?q=` | `impex.search.index` | Runs whose flow contains `q` or whose id starts with it, newest first, as a plain run collection; `limit` is 1–25, default 5 |
 | `GET impex/settings-summary` | `impex.settings-summary.show` | The effective `retention`, `limits` and `artifacts` settings and `preview_bytes`, a fixed list of keys and nothing a host adds |
 
-Each asks `viewAny` on `RunModel`. With `impex.authorization` on, the counts,
-failures and search cover only the caller's own runs and those runs' messages.
+Stats and search ask `viewAny` on `RunModel`; the settings summary needs
+`impex.settings.view`. With `impex.authorization` on, the counts, failures and
+search cover only the caller's own runs and those runs' messages, unless they
+hold `impex.runs.view`.
 
 Run listing filters on `status`, `flow`, `trigger`, `owner_type`+`owner_id`,
 `tag[key]=value`, `since`, `until`, and `parent`, with cursor pagination.
@@ -477,9 +515,10 @@ Every endpoint is one line: validation rules come from an Action's static
 `rules()`, and the request's `persist()` calls that same Action. The MCP surface
 calls the same Actions, so the two cannot drift.
 
-**Add authentication middleware before exposing any of this.** The default
-`impex.routes.middleware` is `['api']` — these endpoints trigger and cancel
-workflows and read every payload that has crossed the boundary.
+**These endpoints sign in with Passport by default.** `impex.routes.middleware`
+is `['api', 'auth:api']` (see [Installation](#installation)): they trigger and
+cancel workflows and read every payload that has crossed the boundary, so a
+guest gets `401`. Replace `auth:api` there to use another guard.
 
 With `impex.authorization` on (the default), every API call and MCP tool acts as the
 authenticated user: they list only the runs they own, own the runs they start,
@@ -515,7 +554,7 @@ const { data: runs } = await impex.GET('/search', { params: { query: { q: 'impor
 
 It ships TypeScript source, with no build step, and is not on an npm registry:
 pin it as a git dependency on the Impex release tag, with a package manager
-that can install a subfolder (pnpm: `github:refactor-circus/impex#v2.0.0&path:/client`).
+that can install a subfolder (pnpm: `github:refactor-circus/impex#v2.1.0&path:/client`).
 See [client/README.md](client/README.md).
 
 Both are generated, never edited by hand. After changing a route, a request or
@@ -541,7 +580,7 @@ a tool.
 ```php
 // config/impex.php — both transports ship disabled
 'mcp' => [
-    'web' => ['enabled' => true, 'route' => 'mcp/impex', 'middleware' => ['auth:sanctum']],
+    'web' => ['enabled' => true, 'route' => 'mcp/impex', 'middleware' => ['api', 'auth:api']],
     'local' => ['enabled' => true, 'handle' => 'impex'],
 ],
 ```
@@ -595,10 +634,11 @@ About how it works:
 - **Your config wins:** a name already registered with Cortex, for example in your own `config/cortex.php`, is left alone.
 - **Tool list from the server:** the tools come from `ImpexServer::TOOLS`, which is also the catalog the server serves, so a tool added to Impex reaches Cortex without any change in your app.
 
-## UI: Atrium v2 (optional)
+## UI: Atrium 2.1 (optional)
 
-Impex ships no PHP UI. [Atrium v2](https://github.com/Refactor-Circus/Atrium)
-is the optional one. Impex ships its Atrium front-end module: the pages for
+Impex ships no PHP UI. [Atrium 2.1](https://github.com/Refactor-Circus/Atrium)
+is the optional one; the module is built against its SDK for shared API `2.0`,
+and Atrium 2.0 refuses it. Impex ships its Atrium front-end module: the pages for
 runs, the ledger, flows, channels and subscriptions, the dashboard widgets,
 search and the settings panel, built from `atrium/` into the committed
 `dist/atrium/` (JavaScript and CSS only) and declared in `composer.json` under
@@ -632,10 +672,10 @@ diffs it. The module's components compose Nuxt UI (`UTable`, `UForm`,
 enforces it.
 
 What a viewer sees follows the API's own authorization: `impex.routes.middleware`
-decides who may call it, and with `impex.authorization` on each call is checked
+(`auth:api` by default, which Atrium 2.1's Passport cookie satisfies) decides who may call it, and with `impex.authorization` on each call is checked
 against the policies in `impex.policies` and scoped to the caller's own runs.
-There is no operator mode that shows every run yet; a host that needs one can
-serve the API with `impex.authorization` off on an operator-only route stack.
+Operators who should see every run hold `impex.runs.view` (and
+`impex.messages.view`); see [Permissions](#permissions).
 
 Impex needs nothing from Atrium at run time: it is no Composer dependency,
 and an arch test checks that no Impex class uses one. See [Dashboard](docs/11-dashboard.md).
@@ -745,6 +785,68 @@ Impex::run('extract-products', [$query], owners: [
 
 RunModel::query()->whereOwnedBy($customer)->active()->get();
 RunModel::query()->whereOwnedByAny([$team, $user])->get();
+```
+
+## Permissions
+
+With `impex.authorization` on (the default), every API call and MCP tool asks
+the policies in `impex.policies`. Ownership is always an allow of its own: a
+run's owners may do anything with it (and its steps, owners, signals, timers,
+batches, messages and artifacts), and whoever created a channel or subscriber
+may manage it and its subscriptions and deliveries. Everyone else needs an
+`impex.*` ability, which allows the action on every record and lifts the
+"only your own" limit from the matching listing. Impex has no organization of
+its own, so abilities are checked globally (no scope).
+
+Impex defines these abilities in Keystone's `Abilities`
+(`RefactorCircus\Impex\Support\Authorization\ImpexAbilities`):
+
+| Ability | Allows | Granted to |
+|---|---|---|
+| `impex.runs.view` | Viewing and listing every run, with its steps, owners, signals and timers; search and the dashboard stats over every run | `admin` |
+| `impex.runs.start` | Starting flow runs (the starter owns the run), and listing the runs they own | `admin` |
+| `impex.runs.signal` | Signalling any run | `admin` |
+| `impex.runs.cancel` | Cancelling any run | `admin` |
+| `impex.runs.retry` | Retrying any failed run | `admin` |
+| `impex.runs.share` | Attaching and detaching any run's owners | `admin` |
+| `impex.batches.view` | Viewing every batch and its items | `admin` |
+| `impex.messages.view` | Viewing and listing every ledger message, those bound to no run included | `admin` |
+| `impex.artifacts.view` | Viewing every stored artifact | `admin` |
+| `impex.flows.view` | Viewing the flow catalogue and its overrides | `admin`, `member` |
+| `impex.channels.view` | Viewing and listing every channel, the configured ones included | `admin` |
+| `impex.channels.create` | Creating channels at runtime | `admin` |
+| `impex.channels.update` | Editing any stored channel and rotating its signing secret | `admin` |
+| `impex.channels.delete` | Deleting any stored channel | `admin` |
+| `impex.streams.view` | Listing the streams on the operator API and over MCP | `admin` |
+| `impex.subscribers.view` | Viewing and listing every subscriber | `admin` |
+| `impex.subscribers.create` | Registering subscribers | `admin` |
+| `impex.subscribers.update` | Editing any subscriber | `admin` |
+| `impex.subscribers.delete` | Deleting any subscriber | `admin` |
+| `impex.subscriptions.view` | Viewing and listing every subscription, with its feed | `admin` |
+| `impex.subscriptions.create` | Creating a subscription for any subscriber | `admin` |
+| `impex.subscriptions.update` | Editing, pinging and rotating the secret of any subscription, and changing its subjects | `admin` |
+| `impex.subscriptions.delete` | Deleting any subscription | `admin` |
+| `impex.subscriptions.export` | Exporting any subscription in full | `admin` |
+| `impex.deliveries.view` | Viewing every subscription's deliveries | `admin` |
+| `impex.settings.view` | Reading the engine's retention, limits and artifact settings (the Atrium settings panel) | `admin` |
+| `impex.audit.view` | Reading Impex's whole history (`GET impex/history`, the history tool); one record's history needs `view` on it instead | `admin` |
+
+`admin` gets every ability: Impex has no purge, no install-wide setting it
+changes and no token it issues, so nothing is held back. `member` gets the
+flow catalogue, the one thing an ordinary user browses; members still see and
+act on what they own. The Atrium widgets follow the stats endpoint
+(`impex.runs.view`, plus `impex.messages.view` for message volume) and its
+screens show their no-access state on a `403`.
+
+With refactor-circus/guardian installed, `php artisan guardian:sync-permissions`
+creates these permissions; new built-in roles get their `grantTo` abilities,
+existing roles get them only when you grant them. Without a role store,
+Keystone asks your Gate, so define them there:
+
+```php
+Gate::define('impex.runs.view', fn (User $user): bool => $user->is_operator);
+// or grant everything Impex defines to operators:
+Gate::before(fn (User $user, string $ability) => str_starts_with($ability, 'impex.') && $user->is_operator ? true : null);
 ```
 
 ## Events

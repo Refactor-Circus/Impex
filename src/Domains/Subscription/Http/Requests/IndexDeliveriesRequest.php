@@ -7,6 +7,7 @@ namespace RefactorCircus\Impex\Domains\Subscription\Http\Requests;
 use Illuminate\Http\JsonResponse;
 use RefactorCircus\Impex\Domains\Subscription\Actions\ListDeliveriesAction;
 use RefactorCircus\Impex\Domains\Subscription\Data\ListDeliveriesData;
+use RefactorCircus\Impex\Domains\Subscription\Models\DeliveryModel;
 use RefactorCircus\Impex\Domains\Subscription\Resources\DeliveryResource;
 
 final class IndexDeliveriesRequest extends SubscriptionRequest
@@ -23,6 +24,6 @@ final class IndexDeliveriesRequest extends SubscriptionRequest
 
     protected function allowsOperator(): bool
     {
-        return $this->allows('view', $this->subscription());
+        return $this->allows('viewAny', DeliveryModel::class, [$this->subscription()]);
     }
 }

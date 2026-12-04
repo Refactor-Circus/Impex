@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Routing\Route;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Passport\Http\Middleware\CheckToken;
 use Symfony\Component\Finder\Finder;
 
 /*
@@ -56,9 +57,9 @@ it('has no ui or atrium config, and keeps the cortex and routes keys', function 
         ->and(config('impex.routes'))->toBe([
             'enabled' => true,
             'prefix' => 'impex',
-            'middleware' => ['api'],
+            'middleware' => ['api', 'auth:api'],
             'channel_middleware' => ['api'],
-            'subscriber_middleware' => ['api'],
+            'subscriber_middleware' => ['api', CheckToken::class],
         ]);
 });
 

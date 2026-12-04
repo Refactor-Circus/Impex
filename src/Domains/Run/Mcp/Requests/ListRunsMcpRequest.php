@@ -9,6 +9,7 @@ use RefactorCircus\Impex\Domains\Run\Actions\ListRunsAction;
 use RefactorCircus\Impex\Domains\Run\Data\ListRunsData;
 use RefactorCircus\Impex\Domains\Run\Models\RunModel;
 use RefactorCircus\Impex\Domains\Run\Resources\RunResource;
+use RefactorCircus\Impex\Support\Authorization\ImpexAbilities;
 use RefactorCircus\Keystone\Mcp\Requests\Request;
 
 final class ListRunsMcpRequest extends Request
@@ -25,7 +26,7 @@ final class ListRunsMcpRequest extends Request
 
     protected function handle(array $validated): ResponseFactory
     {
-        $runs = app(ListRunsAction::class)->execute(ListRunsData::fromValidated($validated), $this->actor());
+        $runs = app(ListRunsAction::class)->execute(ListRunsData::fromValidated($validated), ImpexAbilities::viewer($this->actor(), 'impex.runs.view'));
 
         return RunResource::collection($runs)->toStructuredResponse();
     }

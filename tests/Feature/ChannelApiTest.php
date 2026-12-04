@@ -14,6 +14,7 @@ use RefactorCircus\Impex\Domains\Run\Models\RunModel;
 use RefactorCircus\Impex\Impex;
 use RefactorCircus\Impex\Tests\Fixtures\Calls;
 use RefactorCircus\Impex\Tests\Fixtures\PayloadFlow;
+use RefactorCircus\Keystone\Testing\FakePermissions;
 
 beforeEach(function (): void {
     Calls::reset();
@@ -22,6 +23,8 @@ beforeEach(function (): void {
 });
 
 it('creates, changes and deletes a stored channel without ever returning its secrets', function (): void {
+    signInToApi();
+
     $created = $this->postJson('/impex/channels', [
         'name' => 'acme-webhook',
         'direction' => 'outbound',
@@ -50,6 +53,8 @@ it('creates, changes and deletes a stored channel without ever returning its sec
 });
 
 it('refuses a stored channel that would shadow a configured one, or names no transport', function (): void {
+    signInToApi();
+
     config()->set('impex.channels', ['erp' => ['direction' => 'inbound']]);
 
     $this->postJson('/impex/channels', ['name' => 'erp', 'direction' => 'inbound', 'transport' => 'http'])
@@ -61,6 +66,8 @@ it('refuses a stored channel that would shadow a configured one, or names no tra
 });
 
 it('rotates a secret, returning it once, and signs with both until the next rotation', function (): void {
+    signInToApi();
+
     Http::fake();
 
     ChannelModel::factory()->create([
@@ -157,6 +164,7 @@ it('lets an owner manage only their own channels when authorization is on', func
 
     $owner = User::forceCreate(['name' => 'Owner', 'email' => 'owner@example.test', 'password' => 'x']);
     $other = User::forceCreate(['name' => 'Other', 'email' => 'other@example.test', 'password' => 'x']);
+    FakePermissions::install()->grant($owner, 'impex.channels.create')->grant($other, 'impex.channels.create');
 
     $this->actingAs($owner)->postJson('/impex/channels', [
         'name' => 'owner-hook',

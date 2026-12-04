@@ -14,10 +14,35 @@ use RefactorCircus\Keystone\Policies\Policy as BasePolicy;
  * Shared checks for the bundled policies, on top of the suite's base policy.
  *
  * Each policy is registered from `impex.policies`, so an application swaps
- * one by pointing its model at another class there.
+ * one by pointing its model at another class there. The policies ask the
+ * `impex.*` abilities (`ImpexAbilities`) through the bound `Permissions`,
+ * with ownership as an extra allow where a record has an owner.
  */
 abstract class Policy extends BasePolicy
 {
+    /**
+     * Whether the user holds an Impex ability. Impex has no scope of its
+     * own, so it is asked globally.
+     */
+    protected function holds(Model $user, string $ability): bool
+    {
+        return $user instanceof Authenticatable && $this->allowsAbility($user, $ability);
+    }
+
+    /**
+     * Whether the user owns at least one record of the given kind, so a
+     * listing limited to their own has something to show them.
+     *
+     * @param  class-string<Model>  $model  A model with `owner_type` and `owner_id` columns
+     */
+    protected function ownsAny(Model $user, string $model): bool
+    {
+        return $model::query()
+            ->where('owner_type', $user->getMorphClass())
+            ->where('owner_id', (string) $user->getKey())
+            ->exists();
+    }
+
     /**
      * Whether the user is one of the run's owners, in any role.
      */

@@ -7,6 +7,7 @@ namespace RefactorCircus\Impex\Domains\Subscription;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
+use Laravel\Passport\Http\Middleware\CheckToken;
 use RefactorCircus\Impex\Domains\Subscription\Contracts\ResolvesSubscriber;
 use RefactorCircus\Impex\Domains\Subscription\Events\SubscriptionDeletedEvent;
 use RefactorCircus\Impex\Domains\Subscription\Events\SubscriptionSavedEvent;
@@ -83,8 +84,10 @@ class SubscriptionServiceProvider extends ServiceProvider
         /** @var string $prefix */
         $prefix = $config->get('impex.routes.prefix');
 
+        // Never fall back to a stack that verifies no token: the subscriber
+        // is found by the client the token names.
         /** @var array<int, string> $middleware */
-        $middleware = $config->get('impex.routes.subscriber_middleware', ['api']);
+        $middleware = $config->get('impex.routes.subscriber_middleware', ['api', CheckToken::class]);
 
         Route::prefix(trim($prefix, '/').'/subscriber')
             ->middleware([...$middleware, ResolveSubscriber::class])

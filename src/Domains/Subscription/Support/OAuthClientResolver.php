@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RefactorCircus\Impex\Domains\Subscription\Support;
 
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
 use RefactorCircus\Impex\Domains\Subscription\Contracts\ResolvesSubscriber;
 use RefactorCircus\Impex\Domains\Subscription\Enums\SubscriberStatus;
@@ -44,17 +45,25 @@ final class OAuthClientResolver implements ResolvesSubscriber
         }
 
         $user = $request->user();
+        $client = $user instanceof Authenticatable ? $this->tokenClient($user) : null;
 
-        if ($user !== null && method_exists($user, 'token')) {
-            $token = $user->token();
-            $client = is_object($token) ? ($token->client_id ?? null) : null;
+        return $client ?? $this->audience($request->bearerToken());
+    }
 
-            if (is_scalar($client)) {
-                return (string) $client;
-            }
+    /**
+     * The client of the user's current token, when the guard put one on the
+     * user (Passport's `HasApiTokens::token()`); any user model may come here.
+     */
+    private function tokenClient(Authenticatable $user): ?string
+    {
+        if (! method_exists($user, 'token')) {
+            return null;
         }
 
-        return $this->audience($request->bearerToken());
+        $token = $user->token();
+        $client = is_object($token) ? ($token->client_id ?? null) : null;
+
+        return is_scalar($client) ? (string) $client : null;
     }
 
     /**

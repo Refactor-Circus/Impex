@@ -9,7 +9,7 @@ they cannot drift.
     'web' => [
         'enabled' => true,
         'route' => 'mcp/impex',
-        'middleware' => ['auth:api'],
+        'middleware' => ['api', 'auth:api'],
     ],
     'local' => [
         'enabled' => true,
@@ -18,8 +18,9 @@ they cannot drift.
 ],
 ```
 
-**Add auth middleware to the web transport before enabling it.** The server
-triggers and cancels workflows and reads every recorded payload.
+**Add auth middleware to the web transport before enabling it**, such as
+Passport's `['api', 'auth:api']`, the guard the HTTP API uses by default. The
+server triggers and cancels workflows and reads every recorded payload.
 
 With `impex.authorization` on, each tool acts as the authenticated user and
 checks the same policy ability as its HTTP endpoint; a denied call answers

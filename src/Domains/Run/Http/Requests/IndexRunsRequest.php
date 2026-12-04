@@ -9,6 +9,7 @@ use RefactorCircus\Impex\Domains\Run\Actions\ListRunsAction;
 use RefactorCircus\Impex\Domains\Run\Data\ListRunsData;
 use RefactorCircus\Impex\Domains\Run\Models\RunModel;
 use RefactorCircus\Impex\Domains\Run\Resources\RunResource;
+use RefactorCircus\Impex\Support\Authorization\ImpexAbilities;
 use RefactorCircus\Keystone\Http\Requests\Request;
 
 final class IndexRunsRequest extends Request
@@ -25,7 +26,7 @@ final class IndexRunsRequest extends Request
 
     public function persist(): JsonResponse
     {
-        $runs = app(ListRunsAction::class)->execute(ListRunsData::fromValidated($this->validated()), $this->actor());
+        $runs = app(ListRunsAction::class)->execute(ListRunsData::fromValidated($this->validated()), ImpexAbilities::viewer($this->actor(), 'impex.runs.view'));
 
         return RunResource::collection($runs)->response();
     }

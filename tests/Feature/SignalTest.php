@@ -187,6 +187,8 @@ it('reports a terminal run on the console instead of failing with --if-running',
 });
 
 it('answers 200 with nothing delivered for if_running over the API', function (): void {
+    signInToApi();
+
     $run = app(Impex::class)->run('linear', [1]);
 
     $this->postJson('/impex/runs/'.$run->getKey().'/signals', [
@@ -206,6 +208,8 @@ it('reports delivered false over MCP for a finished run', function (): void {
 });
 
 it('answers 409 when signalling a finished run over the API', function (): void {
+    signInToApi();
+
     $run = app(Impex::class)->run('linear', [1]);
 
     // Conflict, not 422: the request was well-formed, the run's state makes it

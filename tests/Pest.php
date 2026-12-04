@@ -10,10 +10,25 @@ use RefactorCircus\Impex\Tests\RenamedTablesTestCase;
 use RefactorCircus\Impex\Tests\TestCase;
 use RefactorCircus\Keystone\Testing\McpTools;
 use RefactorCircus\Keystone\Testing\Parity;
+use Workbench\App\Models\User;
 
 uses(TestCase::class)->in('Feature', 'Unit');
 uses(CortexTestCase::class)->in('Cortex');
 uses(RenamedTablesTestCase::class)->in('Modes/RenamedTables');
+
+/**
+ * Sign an operator in to the `api` guard the Impex API routes use by
+ * default (`auth:api`, Passport), as a host's page does with Passport's
+ * cookie.
+ */
+function signInToApi(): User
+{
+    $user = User::forceCreate(['name' => 'Operator', 'email' => 'operator-'.uniqid().'@example.test', 'password' => 'x']);
+
+    test()->actingAs($user, 'api');
+
+    return $user;
+}
 
 /**
  * Call a catalog tool the way a client must now reach it: through the
