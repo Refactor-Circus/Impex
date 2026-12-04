@@ -10,33 +10,41 @@ use RefactorCircus\Impex\Support\Policies\Policy;
 
 /**
  * A subscriber belongs to whoever created it on the operator API — the user
- * looking after that vendor. Subscribers themselves never reach this policy:
- * their own API authenticates them as the subscriber.
+ * looking after that vendor — who manages it with no ability. The
+ * `impex.subscribers.*` abilities allow the same on every subscriber.
+ * Subscribers themselves never reach this policy: their own API
+ * authenticates them as the subscriber.
  */
 class SubscriberPolicy extends Policy
 {
+    /**
+     * Every subscriber with `impex.subscribers.view`; otherwise only the
+     * user's own, for a user who owns some or may register them.
+     */
     public function viewAny(Model $user): bool
     {
-        return true;
+        return $this->holds($user, 'impex.subscribers.view')
+            || $this->holds($user, 'impex.subscribers.create')
+            || $this->ownsAny($user, SubscriberModel::class);
     }
 
     public function view(Model $user, SubscriberModel $subscriber): bool
     {
-        return $subscriber->isOwnedBy($user);
+        return $subscriber->isOwnedBy($user) || $this->holds($user, 'impex.subscribers.view');
     }
 
     public function create(Model $user): bool
     {
-        return true;
+        return $this->holds($user, 'impex.subscribers.create');
     }
 
     public function update(Model $user, SubscriberModel $subscriber): bool
     {
-        return $subscriber->isOwnedBy($user);
+        return $subscriber->isOwnedBy($user) || $this->holds($user, 'impex.subscribers.update');
     }
 
     public function delete(Model $user, SubscriberModel $subscriber): bool
     {
-        return $subscriber->isOwnedBy($user);
+        return $subscriber->isOwnedBy($user) || $this->holds($user, 'impex.subscribers.delete');
     }
 }

@@ -16,8 +16,9 @@ final class ListChannelsAction
     public function __construct(private readonly ChannelRegistry $channels) {}
 
     /**
-     * @param  Model|null  $viewer  When given, the application's channels and
-     *                              the viewer's own, never another owner's.
+     * @param  Model|null  $viewer  When given, only the viewer's own channels:
+     *                              neither the application's nor another
+     *                              owner's.
      * @return array<int, array<string, mixed>>
      */
     public function execute(ListChannelsData $filters = new ListChannelsData, ?Model $viewer = null): array
@@ -44,8 +45,7 @@ final class ListChannelsAction
             }
 
             return $viewer === null
-                || ! $channel->isOwned()
-                || ($channel->ownerType === $viewer->getMorphClass() && $channel->ownerId === (string) $viewer->getKey());
+                || ($channel->isOwned() && $channel->ownerType === $viewer->getMorphClass() && $channel->ownerId === (string) $viewer->getKey());
         });
 
         // Never the secrets themselves: describe() leaves them out.

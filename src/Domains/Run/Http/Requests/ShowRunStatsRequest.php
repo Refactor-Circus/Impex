@@ -9,6 +9,7 @@ use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
 use RefactorCircus\Impex\Domains\Run\Actions\ShowRunStatsAction;
 use RefactorCircus\Impex\Domains\Run\Http\Resources\RunStatsResource;
 use RefactorCircus\Impex\Domains\Run\Models\RunModel;
+use RefactorCircus\Impex\Support\Authorization\ImpexAbilities;
 use RefactorCircus\Keystone\Http\Requests\Request;
 
 final class ShowRunStatsRequest extends Request
@@ -21,7 +22,7 @@ final class ShowRunStatsRequest extends Request
     public function persist(): JsonResponse
     {
         $stats = app(ShowRunStatsAction::class)->execute(
-            viewer: $this->actor(),
+            viewer: ImpexAbilities::viewer($this->actor(), 'impex.runs.view'),
             withMessages: $this->allows('viewAny', MessageModel::class),
         );
 

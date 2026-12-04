@@ -7,7 +7,7 @@
     'prefix' => 'impex',
     'middleware' => ['api', 'auth:api'],
     'channel_middleware' => ['api'],
-    'subscriber_middleware' => ['api'],
+    'subscriber_middleware' => ['api', CheckToken::class], // Laravel\Passport\Http\Middleware\CheckToken
 ],
 ```
 
@@ -23,8 +23,9 @@ Three surfaces, three middleware stacks:
 guard on the `passport` driver; see [Installation](01-installation.md#exposing-the-api)):
 it triggers and cancels workflows and reads every payload that has crossed the
 boundary, so a guest gets `401`. Replace `auth:api` in `middleware` to keep
-another guard. Put your OAuth middleware on `subscriber_middleware` before
-exposing it; see [Subscriptions](19-subscriptions.md#the-subscriber-api).
+another guard. `subscriber_middleware` verifies the subscriber's bearer token
+with Passport's `CheckToken` by default; never reduce it to `['api']`, which
+verifies nothing. See [Subscriptions](19-subscriptions.md#the-subscriber-api).
 
 With `impex.authorization` on (the default), every operator call is also
 checked against the model policies in `impex.policies`: each user sees only the
@@ -504,10 +505,12 @@ Same bodies and responses as the operator routes above. See
 ## Dashboard endpoints
 
 Three read endpoints give a UI such as [Atrium v2](11-dashboard.md) the
-figures it shows, so it never computes them itself. Each authorizes `viewAny`
-on `RunModel`: with `impex.authorization` on, a guest gets `401` and a user
-the policy refuses `403`, and every count, failure and search result covers
-only the runs the caller owns (and those runs' messages). With authorization
+figures it shows, so it never computes them itself. Stats and search
+authorize `viewAny` on `RunModel`, the settings summary `viewSettings`
+(`impex.settings.view`): with `impex.authorization` on, a guest gets `401` and
+a user the policy refuses `403`, and every count, failure and search result
+covers only the runs the caller owns (and those runs' messages) unless they
+hold `impex.runs.view`. With authorization
 off nothing is scoped. They only read, and have no MCP tools: agents use
 `list-runs-tool` and its filters.
 

@@ -3,10 +3,8 @@
 declare(strict_types=1);
 
 use Illuminate\Routing\RouteCollection;
-use Illuminate\Support\Facades\Gate;
-use RefactorCircus\Impex\Domains\Run\Models\RunModel;
 use RefactorCircus\Impex\Domains\Run\RunServiceProvider;
-use RefactorCircus\Impex\Tests\Fixtures\Policies\RefusingRunPolicy;
+use RefactorCircus\Keystone\Testing\FakePermissions;
 use Workbench\App\Models\User;
 
 it('answers with exactly the whitelisted settings', function (): void {
@@ -40,20 +38,20 @@ it('asks a guest to sign in when authorization is on', function (): void {
     $this->getJson(route('impex.settings-summary.show'))->assertUnauthorized();
 });
 
-it('refuses a user the run policy does not let list runs', function (): void {
+it('refuses a user without impex.settings.view, even one who may list every run', function (): void {
     config()->set('impex.authorization', true);
-    config()->set('impex.policies.'.RunModel::class, RefusingRunPolicy::class);
-    Gate::policy(RunModel::class, RefusingRunPolicy::class);
 
     $ann = User::forceCreate(['name' => 'Ann', 'email' => 'ann@example.test', 'password' => 'x']);
+    FakePermissions::install()->grant($ann, 'impex.runs.view');
 
     $this->actingAs($ann)->getJson(route('impex.settings-summary.show'))->assertForbidden();
 });
 
-it('lets a signed-in user the policy allows read the summary', function (): void {
+it('lets a signed-in user with impex.settings.view read the summary', function (): void {
     config()->set('impex.authorization', true);
 
     $ann = User::forceCreate(['name' => 'Ann', 'email' => 'ann@example.test', 'password' => 'x']);
+    FakePermissions::install()->grant($ann, 'impex.settings.view');
 
     $this->actingAs($ann)->getJson(route('impex.settings-summary.show'))
         ->assertOk()

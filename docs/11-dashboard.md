@@ -48,13 +48,15 @@ The dashboard sees what the API lets the signed-in user see.
 `impex.routes.middleware` decides who may call the API at all. With
 `impex.authorization` on, every call is checked against the policies in
 `impex.policies`, and lists, counts and search cover only the runs the user
-owns and those runs' messages. See [Ownership](08-ownership.md#authorizing-the-api).
+owns and those runs' messages, unless the user holds `impex.runs.view` (and
+`impex.messages.view`), which shows every one. The widgets follow the stats
+endpoint, the settings panel needs `impex.settings.view`, and each screen
+shows its no-access state on a `403`. See
+[Ownership](08-ownership.md#authorizing-the-api) and the README's
+[Permissions](../README.md#permissions).
 
-Runs with no owner, such as scheduled and channel runs, are therefore hidden
-from everyone while authorization is on. There is no operator mode that shows
-every run yet. A host that needs one can serve the API with
-`impex.authorization` off on a separate, operator-only route stack, or wait for
-a follow-up release that adds a policy ability for it.
+Runs with no owner, such as scheduled and channel runs, are therefore visible
+only to holders of `impex.runs.view` while authorization is on.
 
 > **Gate the API carefully.** It reads every payload that has crossed your
 > application boundary.

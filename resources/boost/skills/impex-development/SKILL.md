@@ -156,6 +156,16 @@ payload. Tests sign in with `$this->actingAs($user, 'api')` or `Passport::acting
 list only the runs that user owns, attach them as `owner` of runs they start,
 and check every call against the model policies in `impex.policies` (a run's
 owners may do anything; steps, owners, signals and messages follow the run).
+Everyone else needs an `impex.*` ability (`ImpexAbilities`, defined in
+Keystone's `Abilities`: `impex.runs.view|start|signal|cancel|retry|share`,
+`impex.batches.view`, `impex.messages.view`, `impex.artifacts.view`,
+`impex.flows.view`, `impex.channels.view|create|update|delete`,
+`impex.streams.view`, `impex.subscribers.view|create|update|delete`,
+`impex.subscriptions.view|create|update|delete|export`, `impex.deliveries.view`,
+`impex.settings.view`, `impex.audit.view`), which allows it on every record and
+lists every record. Grant them through Guardian (`guardian:sync-permissions`)
+or, without a role store, the Gate; in tests use Keystone's
+`FakePermissions::install()->grant($user, 'impex.runs.view')`.
 Replace a policy by pointing its model at your own class there. Inbound channel
 endpoints are signature-authenticated, never user-authorized.
 
@@ -185,8 +195,7 @@ settings live under
 `impex.routes.middleware` decides who may call the API (`auth:api` by default,
 which Atrium 2.1's Passport `laravel_token` cookie satisfies), and with
 `impex.authorization` on every call asks the policies and lists only the
-caller's own runs. There is no operator mode: to show every run, serve the
-API with `impex.authorization` off on an operator-only route stack.
+caller's own runs, unless they hold `impex.runs.view`, which shows every run.
 
 A dashboard reads three endpoints rather than computing figures itself:
 `GET impex/stats` (runs per status, active runs, the five latest failures,
@@ -194,7 +203,8 @@ A dashboard reads three endpoints rather than computing figures itself:
 caller may not list messages), `GET impex/search?q=&limit=` (runs by flow or
 id prefix, newest first, `limit` 1–25, default 5) and
 `GET impex/settings-summary` (retention, limits, artifacts and preview size,
-a fixed list of keys). Each asks `viewAny` on `RunModel`. They have no MCP
+a fixed list of keys). Stats and search ask `viewAny` on `RunModel`, the
+settings summary `impex.settings.view`. They have no MCP
 tools; agents use `list-runs-tool`.
 
 The API is described by `openapi.json` at the package root (OpenAPI 3.1, each
@@ -294,8 +304,9 @@ Impex::streams()->publish('orders', $number, 'order.shipped', $payload); // appe
 
 A stream's `snapshots()` must load a whole chunk in a constant number of
 queries; its `matcher()` must index subscription filters, never expand them.
-Subscribers manage subscriptions on `/impex/subscriber/...` behind the app's
-OAuth middleware (`impex.routes.subscriber_middleware`). Subscribe from code
+Subscribers manage subscriptions on `/impex/subscriber/...` behind
+`impex.routes.subscriber_middleware` (Passport's `CheckToken` by default;
+never `['api']` alone). Subscribe from code
 with the Actions and their Data:
 
 ```php

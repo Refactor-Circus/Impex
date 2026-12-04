@@ -14,6 +14,7 @@ use RefactorCircus\Impex\Domains\Run\Models\RunModel;
 use RefactorCircus\Impex\Impex;
 use RefactorCircus\Impex\Tests\Fixtures\Calls;
 use RefactorCircus\Impex\Tests\Fixtures\PayloadFlow;
+use RefactorCircus\Keystone\Testing\FakePermissions;
 
 beforeEach(function (): void {
     Calls::reset();
@@ -163,6 +164,7 @@ it('lets an owner manage only their own channels when authorization is on', func
 
     $owner = User::forceCreate(['name' => 'Owner', 'email' => 'owner@example.test', 'password' => 'x']);
     $other = User::forceCreate(['name' => 'Other', 'email' => 'other@example.test', 'password' => 'x']);
+    FakePermissions::install()->grant($owner, 'impex.channels.create')->grant($other, 'impex.channels.create');
 
     $this->actingAs($owner)->postJson('/impex/channels', [
         'name' => 'owner-hook',

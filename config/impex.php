@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Laravel\Passport\Http\Middleware\CheckToken;
 use RefactorCircus\Impex\Domains\Artifact\Models\ArtifactModel;
 use RefactorCircus\Impex\Domains\Artifact\Policies\ArtifactPolicy;
 use RefactorCircus\Impex\Domains\Batch\Models\BatchItemModel;
@@ -332,8 +333,9 @@ return [
     |--------------------------------------------------------------------------
     |
     | When on, every call acts as the authenticated user: they list only the
-    | runs they own (and those runs' messages), own the runs they start, and
-    | every call is checked against the policies below. Turn it off only for
+    | runs they own (and those runs' messages) unless they hold the ability
+    | to view every one, own the runs they start, and every call is checked
+    | against the policies below. Turn it off only for
     | a trusted operator surface, where the route middleware is the only
     | check. The inbound channel endpoints are never user-authorized — they
     | authenticate with the channel's signature.
@@ -369,10 +371,13 @@ return [
     |
     | The policy the Gate uses for each model. With authorization on, the
     | JSON API and MCP tools check every call against these. By default a
-    | run's owners may do anything with it and everyone else is denied;
-    | steps, owners, signals, timers, batches, messages and artifacts follow
-    | their run through the Gate. Point a model at your own class to replace
-    | its policy.
+    | run's owners may do anything with it, and whoever created a channel or
+    | subscriber may manage it; everyone else needs the matching `impex.*`
+    | ability (see the README's Permissions table), asked through the
+    | installed role store or, without one, your Gate. Steps, owners,
+    | signals, timers, batches, messages and artifacts follow their run, and
+    | subscriptions and deliveries their subscriber, through the Gate. Point
+    | a model at your own class to replace its policy.
     |
     */
 
@@ -463,16 +468,16 @@ return [
 
         /*
         | The subscriber API, under `{prefix}/subscriber`, where vendors and
-        | partners manage their own subscriptions and read their feed. Put
-        | your OAuth middleware here, such as ['api', 'auth:api'] for user
-        | tokens or Passport's client middleware for client-credentials
-        | tokens (which `auth:api` refuses, having no user); the subscriber
-        | is then found by the token's OAuth client. It stays ['api'] by
-        | default because which token a vendor holds is the application's
-        | choice, but it must name one before the subscriber API is exposed.
+        | partners manage their own subscriptions and read their feed. The
+        | subscriber is found by the OAuth client the request's token names,
+        | so the token must be verified here first. By default Passport's
+        | CheckToken validates the bearer token, a client-credentials token
+        | or a user token alike. Replace it with your own OAuth middleware,
+        | such as ['api', 'auth:api'] for user tokens alone, but never leave
+        | the stack without one: ['api'] alone lets anyone claim any client.
         */
 
-        'subscriber_middleware' => ['api'],
+        'subscriber_middleware' => ['api', CheckToken::class],
     ],
 
     /*

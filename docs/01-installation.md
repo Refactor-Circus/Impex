@@ -110,13 +110,14 @@ set `impex.mail.record_unwrapped` to record sent mail from any mailer instead
 
 ## The subscriber API
 
-If subscribers will manage their own subscriptions, put your OAuth middleware
-on their stack before exposing it:
+Subscribers manage their own subscriptions on a stack that verifies their
+Passport token with `CheckToken` by default. To use other OAuth middleware,
+replace it, never with `['api']` alone:
 
 ```php
 // config/impex.php
 'routes' => [
-    'subscriber_middleware' => ['api', 'auth:api'],   // or ['api', 'client:impex']
+    'subscriber_middleware' => ['api', 'auth:api'],   // user tokens only
 ],
 ```
 

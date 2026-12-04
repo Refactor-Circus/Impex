@@ -9,6 +9,7 @@ use RefactorCircus\Impex\Domains\Subscription\Actions\ListSubscribersAction;
 use RefactorCircus\Impex\Domains\Subscription\Data\ListSubscribersData;
 use RefactorCircus\Impex\Domains\Subscription\Models\SubscriberModel;
 use RefactorCircus\Impex\Domains\Subscription\Resources\SubscriberResource;
+use RefactorCircus\Impex\Support\Authorization\ImpexAbilities;
 
 final class ListSubscribersMcpRequest extends SubscriptionMcpRequest
 {
@@ -24,7 +25,7 @@ final class ListSubscribersMcpRequest extends SubscriptionMcpRequest
 
     protected function handle(array $validated): ResponseFactory
     {
-        $subscribers = app(ListSubscribersAction::class)->execute(ListSubscribersData::fromValidated($validated), $this->actor());
+        $subscribers = app(ListSubscribersAction::class)->execute(ListSubscribersData::fromValidated($validated), ImpexAbilities::viewer($this->actor(), 'impex.subscribers.view'));
 
         return SubscriberResource::collection($subscribers)->toStructuredResponse();
     }

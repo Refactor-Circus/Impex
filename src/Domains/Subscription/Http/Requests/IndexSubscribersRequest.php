@@ -9,6 +9,7 @@ use RefactorCircus\Impex\Domains\Subscription\Actions\ListSubscribersAction;
 use RefactorCircus\Impex\Domains\Subscription\Data\ListSubscribersData;
 use RefactorCircus\Impex\Domains\Subscription\Models\SubscriberModel;
 use RefactorCircus\Impex\Domains\Subscription\Resources\SubscriberResource;
+use RefactorCircus\Impex\Support\Authorization\ImpexAbilities;
 use RefactorCircus\Keystone\Http\Requests\Request;
 
 final class IndexSubscribersRequest extends Request
@@ -25,6 +26,6 @@ final class IndexSubscribersRequest extends Request
 
     public function persist(): JsonResponse
     {
-        return SubscriberResource::collection(app(ListSubscribersAction::class)->execute(ListSubscribersData::fromValidated($this->validated()), $this->actor()))->response();
+        return SubscriberResource::collection(app(ListSubscribersAction::class)->execute(ListSubscribersData::fromValidated($this->validated()), ImpexAbilities::viewer($this->actor(), 'impex.subscribers.view')))->response();
     }
 }

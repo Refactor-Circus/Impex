@@ -6,6 +6,7 @@ namespace RefactorCircus\Impex\Domains\Subscription\Http\Requests;
 
 use Illuminate\Http\JsonResponse;
 use RefactorCircus\Impex\Domains\Subscription\Actions\ListStreamsAction;
+use RefactorCircus\Impex\Domains\Subscription\Models\SubscriptionModel;
 
 final class IndexStreamsRequest extends SubscriptionRequest
 {
@@ -16,6 +17,6 @@ final class IndexStreamsRequest extends SubscriptionRequest
 
     protected function allowsOperator(): bool
     {
-        return true;
+        return $this->allows('viewStreams', SubscriptionModel::class);
     }
 }

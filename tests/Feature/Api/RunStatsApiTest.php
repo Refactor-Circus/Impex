@@ -12,6 +12,7 @@ use RefactorCircus\Impex\Domains\Run\Models\RunModel;
 use RefactorCircus\Impex\Domains\Run\RunServiceProvider;
 use RefactorCircus\Impex\Tests\Fixtures\Policies\RefusingMessagePolicy;
 use RefactorCircus\Impex\Tests\Fixtures\Policies\RefusingRunPolicy;
+use RefactorCircus\Keystone\Testing\FakePermissions;
 use Workbench\App\Models\User;
 
 /**
@@ -93,6 +94,7 @@ it('sends no message counts to a caller who may not list messages', function ():
     useStatsPolicy(MessageModel::class, RefusingMessagePolicy::class);
 
     $ann = User::forceCreate(['name' => 'Ann', 'email' => 'ann@example.test', 'password' => 'x']);
+    FakePermissions::install()->grant($ann, 'impex.runs.view');
 
     $this->actingAs($ann)->getJson(route('impex.stats.show'))
         ->assertOk()

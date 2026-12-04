@@ -213,7 +213,7 @@ config that lists only some tables keeps the defaults for the rest.
 | `prefix` | `'impex'` |
 | `middleware` | `['api', 'auth:api']` |
 | `channel_middleware` | `['api']` |
-| `subscriber_middleware` | `['api']` |
+| `subscriber_middleware` | `['api', CheckToken::class]` |
 
 The operator API under `{prefix}` is described by `openapi.json` and the
 `@refactor-circus/impex-client` package (see
@@ -229,9 +229,12 @@ operator authentication off it and add a throttle of your own.
 
 `subscriber_middleware` is the stack for the subscriber API under
 `{prefix}/subscriber`, where vendors and partners manage their own
-subscriptions. Put your OAuth middleware here, such as `['api', 'auth:api']`,
-or `['api', 'client:impex']` for client-credentials tokens; the subscriber is
-then found by the token's OAuth client (`subscriptions.resolver`).
+subscriptions. Passport's `CheckToken` verifies the bearer token, a
+client-credentials or a user token, and the subscriber is then found by the
+token's OAuth client (`subscriptions.resolver`). Replace it with your own
+OAuth middleware, such as `['api', 'auth:api']` for user tokens alone, but
+never leave the stack with none: the resolver reads the token's client
+without checking its signature.
 
 ## `mcp`
 

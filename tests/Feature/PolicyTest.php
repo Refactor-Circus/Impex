@@ -37,6 +37,7 @@ use RefactorCircus\Impex\Tests\Fixtures\LinearFlow;
 use RefactorCircus\Impex\Tests\Fixtures\Policies\KeepOwnersPolicy;
 use RefactorCircus\Impex\Tests\Fixtures\Policies\ReadOnlyRunPolicy;
 use RefactorCircus\Impex\Tests\Fixtures\SignalFlow;
+use RefactorCircus\Keystone\Testing\FakePermissions;
 use Workbench\App\Models\User;
 
 beforeEach(function (): void {
@@ -50,6 +51,11 @@ beforeEach(function (): void {
 
     $this->ann = User::forceCreate(['name' => 'Ann', 'email' => 'ann@example.test', 'password' => 'x']);
     $this->bob = User::forceCreate(['name' => 'Bob', 'email' => 'bob@example.test', 'password' => 'x']);
+
+    // Both may start flows; neither may act on a run they do not own.
+    $this->permissions = FakePermissions::install()
+        ->grant($this->ann, 'impex.runs.start')
+        ->grant($this->bob, 'impex.runs.start');
 });
 
 /**
@@ -94,7 +100,7 @@ it('lets a run owner do anything with it, in any role', function (): void {
         ->and($this->bob->can('export', $run))->toBeFalse()
         ->and($this->bob->can('viewAny', RunModel::class))->toBeTrue()
         ->and($this->bob->can('create', [RunModel::class, 'linear']))->toBeTrue()
-        ->and($this->bob->can('viewAny', FlowOverrideModel::class))->toBeTrue();
+        ->and($this->bob->can('viewAny', FlowOverrideModel::class))->toBeFalse();
 });
 
 it('checks steps, owners, signals, messages and artifacts against their run', function (): void {

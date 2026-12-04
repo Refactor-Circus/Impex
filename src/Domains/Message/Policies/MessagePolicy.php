@@ -6,25 +6,27 @@ namespace RefactorCircus\Impex\Domains\Message\Policies;
 
 use Illuminate\Database\Eloquent\Model;
 use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
+use RefactorCircus\Impex\Domains\Run\Models\RunOwnerModel;
 use RefactorCircus\Impex\Support\Policies\Policy;
 
 /**
- * The ledger is read-only. A message follows the run it belongs to; one with
- * no run — inbound traffic not yet bound to a run — has no owner, so only
- * the route middleware's operators, with authorization off, can read it.
+ * The ledger is read-only. `impex.messages.view` reads every message; without
+ * it a message follows the run it belongs to, and one with no run — inbound
+ * traffic not yet bound to a run — has no owner to ask.
  */
 class MessagePolicy extends Policy
 {
     /**
-     * Listings are already limited to the messages of runs the user owns.
+     * Every message with `impex.messages.view`; otherwise only those of the
+     * user's own runs, for a user who owns some.
      */
     public function viewAny(Model $user): bool
     {
-        return true;
+        return $this->holds($user, 'impex.messages.view') || $this->ownsAny($user, RunOwnerModel::class);
     }
 
     public function view(Model $user, MessageModel $message): bool
     {
-        return $this->allowsOnRun($user, 'view', $message->run);
+        return $this->holds($user, 'impex.messages.view') || $this->allowsOnRun($user, 'view', $message->run);
     }
 }

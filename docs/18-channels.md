@@ -319,6 +319,7 @@ POST impex/channels
 - Updating `options` or `credentials` replaces the whole value.
 - Deleting a channel leaves its traffic in the ledger: rows carry the name, not
   a key.
-- With `impex.authorization` on, `ChannelPolicy` lets anyone signed in read the
-  application's channels (those with no owner) and create one; a stored
-  channel's owner alone may read, change or delete it.
+- With `impex.authorization` on, a stored channel's owner may read, change or
+  delete it; anyone else needs `impex.channels.view`, `.update` or `.delete`,
+  which also cover the application's channels (those with no owner). Creating
+  one needs `impex.channels.create`.
