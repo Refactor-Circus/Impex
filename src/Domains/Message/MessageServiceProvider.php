@@ -39,15 +39,15 @@ class MessageServiceProvider extends ServiceProvider
     {
         $config = $this->app->make(Repository::class);
 
-        if ($config->get('impex.routes.enabled') !== true || $this->routesAreCached()) {
+        if (! $this->package()->flag('routes.enabled', true) || $this->routesAreCached()) {
             return;
         }
 
-        /** @var string $prefix */
         $prefix = $config->get('impex.routes.prefix');
+        $prefix = is_string($prefix) ? $prefix : 'impex';
 
         /** @var array<int, string> $middleware */
-        $middleware = $config->get('impex.routes.channel_middleware');
+        $middleware = (array) $config->get('impex.routes.channel_middleware', ['api']);
 
         Route::prefix($prefix)->middleware($middleware)->name('impex.')->group($path);
     }

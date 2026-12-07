@@ -27,7 +27,7 @@ another guard. `subscriber_middleware` verifies the subscriber's bearer token
 with Passport's `CheckToken` by default; never reduce it to `['api']`, which
 verifies nothing. See [Subscriptions](19-subscriptions.md#the-subscriber-api).
 
-With `impex.authorization` on (the default), every operator call is also
+With `impex.authorization.enabled` on (the default), every operator call is also
 checked against the model policies in `impex.policies`: each user sees only the
 runs they own, owns the runs they start, and is refused anything their policy
 denies. See [Ownership](08-ownership.md#authorizing-the-api) for the ability
@@ -507,7 +507,7 @@ Same bodies and responses as the operator routes above. See
 Three read endpoints give a UI such as [Atrium v2](11-dashboard.md) the
 figures it shows, so it never computes them itself. Stats and search
 authorize `viewAny` on `RunModel`, the settings summary `viewSettings`
-(`impex.settings.view`): with `impex.authorization` on, a guest gets `401` and
+(`impex.settings.view`): with `impex.authorization.enabled` on, a guest gets `401` and
 a user the policy refuses `403`, and every count, failure and search result
 covers only the runs the caller owns (and those runs' messages) unless they
 hold `impex.runs.view`. With authorization
@@ -669,7 +669,7 @@ a finished run) answers `409` with its message:
 ```
 
 A record that does not exist answers `404` with `{ "message": "Not found." }`.
-A guest answers `401` while `impex.authorization` is on; a signed-in user the
+A guest answers `401` while `impex.authorization.enabled` is on; a signed-in user the
 policy refuses, `403`.
 
 Validation failures return `422` in Laravel's standard shape:

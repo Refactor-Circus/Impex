@@ -20,7 +20,7 @@ class ImpexServiceProvider extends PackageServiceProvider
 {
     /**
      * Describe Impex to the suite's shared runtime. Calls are authorized
-     * through the Gate unless `impex.authorization` turns that off. The
+     * through the Gate unless `impex.authorization.enabled` turns that off. The
      * whole history needs `impex.audit.view`; one record's history needs
      * that or `view` on the record (`viewAny` on its class once it is gone).
      */

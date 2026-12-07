@@ -46,7 +46,7 @@ for the client.
 
 The dashboard sees what the API lets the signed-in user see.
 `impex.routes.middleware` decides who may call the API at all. With
-`impex.authorization` on, every call is checked against the policies in
+`impex.authorization.enabled` on, every call is checked against the policies in
 `impex.policies`, and lists, counts and search cover only the runs the user
 owns and those runs' messages, unless the user holds `impex.runs.view` (and
 `impex.messages.view`), which shows every one. The widgets follow the stats

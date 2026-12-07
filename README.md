@@ -70,6 +70,13 @@ another guard, publish the config and replace `auth:api` in
 channel endpoints (`impex.routes.channel_middleware`) stay `['api']`: they
 authenticate each request with the channel's signing secret.
 
+The JSON API (`impex.routes.enabled`) and the web MCP server
+(`impex.mcp.web.enabled`) are on by default, both behind `auth:api`; the local
+MCP server (`php artisan mcp:start impex`) is on only while `APP_ENV` is
+`local`. Each switch has an env variable: `IMPEX_ROUTES_ENABLED`,
+`IMPEX_MCP_WEB_ENABLED`, `IMPEX_MCP_LOCAL_ENABLED`, `IMPEX_AUTHORIZATION_ENABLED`,
+`IMPEX_AUDIT_ENABLED` and `IMPEX_CORTEX_ENABLED`.
+
 Put the sweep on the schedule. **Without it, any run that sleeps or waits on a
 signal past the queue's delay ceiling never wakes:**
 
@@ -499,7 +506,7 @@ Three read endpoints serve a dashboard, so a UI never computes them itself:
 | `GET impex/settings-summary` | `impex.settings-summary.show` | The effective `retention`, `limits` and `artifacts` settings and `preview_bytes`, a fixed list of keys and nothing a host adds |
 
 Stats and search ask `viewAny` on `RunModel`; the settings summary needs
-`impex.settings.view`. With `impex.authorization` on, the counts, failures and
+`impex.settings.view`. With `impex.authorization.enabled` on, the counts, failures and
 search cover only the caller's own runs and those runs' messages, unless they
 hold `impex.runs.view`.
 
@@ -520,12 +527,15 @@ is `['api', 'auth:api']` (see [Installation](#installation)): they trigger and
 cancel workflows and read every payload that has crossed the boundary, so a
 guest gets `401`. Replace `auth:api` there to use another guard.
 
-With `impex.authorization` on (the default), every API call and MCP tool acts as the
+With `impex.authorization.enabled` on (the default), every API call and MCP tool acts as the
 authenticated user: they list only the runs they own, own the runs they start,
 and each call is checked against the model policies in `impex.policies`. By
 default a run's owners may do anything with it and its steps, owners, signals
 and messages follow it. Replace a policy by pointing its model at your own
-class. Set it to `false` only for a trusted operator surface. The inbound
+class. Turned off (`IMPEX_AUTHORIZATION_ENABLED=false`), every signed-in caller
+passes Impex's ability checks and may do everything; the route middleware still
+authenticates them. Do that only for a trusted operator surface. A published
+v2.0 config whose `authorization` is a plain boolean is still read. The inbound
 channel endpoints stay signature-authenticated, never user-authorized. See [Ownership](docs/08-ownership.md#authorizing-the-api).
 
 Every table name is configurable under `impex.tables`, keyed by a short name
@@ -578,12 +588,25 @@ they cannot drift — an arch test fails if an Action gains an HTTP route withou
 a tool.
 
 ```php
-// config/impex.php — both transports ship disabled
+// config/impex.php
 'mcp' => [
-    'web' => ['enabled' => true, 'route' => 'mcp/impex', 'middleware' => ['api', 'auth:api']],
-    'local' => ['enabled' => true, 'handle' => 'impex'],
+    'web' => [
+        'enabled' => filter_var(env('IMPEX_MCP_WEB_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+        'route' => 'mcp/impex',
+        'middleware' => ['api', 'auth:api'],
+    ],
+    'local' => [
+        'enabled' => filter_var(env('IMPEX_MCP_LOCAL_ENABLED', env('APP_ENV') === 'local'), FILTER_VALIDATE_BOOLEAN),
+        'handle' => 'impex',
+    ],
 ],
 ```
+
+The web server is on by default at `/mcp/impex`, behind Passport's `auth:api`
+like the JSON API; replace that guard if you use another, but always keep an
+authentication middleware, since the server triggers and cancels workflows and
+reads every recorded payload. The local server (`php artisan mcp:start impex`)
+is on only while `APP_ENV` is `local`.
 
 The server lists two entry points, `search_tools` and `execute_tools`, with
 thirty-six tools behind them: `list-flows-tool`, `run-flow-tool`, `list-runs-tool`,
@@ -621,7 +644,7 @@ When [`refactor-circus/cortex`](https://github.com/Refactor-Circus/cortex) is in
 ```php
 // config/impex.php
 'cortex' => [
-    'enabled' => true,      // false leaves Cortex alone
+    'enabled' => filter_var(env('IMPEX_CORTEX_ENABLED', true), FILTER_VALIDATE_BOOLEAN), // false leaves Cortex alone
     'server' => 'impex',    // the server's name in Cortex
     'tools' => null,        // null for every tool, or a list of names
 ],
@@ -672,7 +695,7 @@ diffs it. The module's components compose Nuxt UI (`UTable`, `UForm`,
 enforces it.
 
 What a viewer sees follows the API's own authorization: `impex.routes.middleware`
-(`auth:api` by default, which Atrium 2.1's Passport cookie satisfies) decides who may call it, and with `impex.authorization` on each call is checked
+(`auth:api` by default, which Atrium 2.1's Passport cookie satisfies) decides who may call it, and with `impex.authorization.enabled` on each call is checked
 against the policies in `impex.policies` and scoped to the caller's own runs.
 Operators who should see every run hold `impex.runs.view` (and
 `impex.messages.view`); see [Permissions](#permissions).
@@ -789,7 +812,7 @@ RunModel::query()->whereOwnedByAny([$team, $user])->get();
 
 ## Permissions
 
-With `impex.authorization` on (the default), every API call and MCP tool asks
+With `impex.authorization.enabled` on (the default), every API call and MCP tool asks
 the policies in `impex.policies`. Ownership is always an allow of its own: a
 run's owners may do anything with it (and its steps, owners, signals, timers,
 batches, messages and artifacts), and whoever created a channel or subscriber

@@ -1062,7 +1062,7 @@ the subscriber API. Deleting a subscriber deletes each of its subscriptions,
 their pending events and their endpoint channels; the ledger keeps what was
 sent.
 
-With `impex.authorization` on, a subscriber belongs to the user who created it
+With `impex.authorization.enabled` on, a subscriber belongs to the user who created it
 (`SubscriberPolicy`), a subscription follows its subscriber
 (`SubscriptionPolicy`), and listings show only the user's own.
 

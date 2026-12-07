@@ -70,13 +70,13 @@ it('rejects a limit out of range or not an integer', function (mixed $limit): vo
 ]);
 
 it('asks a guest to sign in when authorization is on', function (): void {
-    config()->set('impex.authorization', true);
+    config()->set('impex.authorization.enabled', true);
 
     $this->getJson(route('impex.search.index', ['q' => 'orders']))->assertUnauthorized();
 });
 
 it('refuses a user the run policy does not let list runs', function (): void {
-    config()->set('impex.authorization', true);
+    config()->set('impex.authorization.enabled', true);
     config()->set('impex.policies.'.RunModel::class, RefusingRunPolicy::class);
     Gate::policy(RunModel::class, RefusingRunPolicy::class);
 
@@ -86,7 +86,7 @@ it('refuses a user the run policy does not let list runs', function (): void {
 });
 
 it('searches only the caller\'s own runs when authorization is on', function (): void {
-    config()->set('impex.authorization', true);
+    config()->set('impex.authorization.enabled', true);
 
     $ann = User::forceCreate(['name' => 'Ann', 'email' => 'ann@example.test', 'password' => 'x']);
     $mine = RunModel::factory()->create(['flow' => 'sync-orders']);

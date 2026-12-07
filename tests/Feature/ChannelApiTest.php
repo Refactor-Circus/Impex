@@ -160,7 +160,7 @@ it('manages channels over MCP', function (): void {
 });
 
 it('lets an owner manage only their own channels when authorization is on', function (): void {
-    config()->set('impex.authorization', true);
+    config()->set('impex.authorization.enabled', true);
 
     $owner = User::forceCreate(['name' => 'Owner', 'email' => 'owner@example.test', 'password' => 'x']);
     $other = User::forceCreate(['name' => 'Other', 'email' => 'other@example.test', 'password' => 'x']);

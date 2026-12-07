@@ -47,7 +47,7 @@ beforeEach(function (): void {
         'linear' => LinearFlow::class,
         'signal' => SignalFlow::class,
     ]);
-    config()->set('impex.authorization', true);
+    config()->set('impex.authorization.enabled', true);
 
     $this->ann = User::forceCreate(['name' => 'Ann', 'email' => 'ann@example.test', 'password' => 'x']);
     $this->bob = User::forceCreate(['name' => 'Bob', 'email' => 'bob@example.test', 'password' => 'x']);
@@ -128,7 +128,7 @@ it('checks steps, owners, signals, messages and artifacts against their run', fu
 });
 
 it('leaves the API to the route middleware while authorization is off', function (): void {
-    config()->set('impex.authorization', false);
+    config()->set('impex.authorization.enabled', false);
 
     $run = app(Impex::class)->run('linear', [1]);
 
@@ -251,8 +251,8 @@ it('never asks a user to authorize the inbound channel endpoints', function (): 
 });
 
 it('ships with authorization on', function (): void {
-    /** @var array<string, mixed> $config */
+    /** @var array{authorization: array{enabled: bool}} $config */
     $config = require dirname(__DIR__, 2).'/config/impex.php';
 
-    expect($config['authorization'])->toBeTrue();
+    expect($config['authorization']['enabled'])->toBeTrue();
 });

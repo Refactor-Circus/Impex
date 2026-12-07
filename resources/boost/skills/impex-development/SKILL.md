@@ -148,11 +148,14 @@ Over HTTP, `POST impex/flows/{flow}/runs` answers `202` with the run. Over MCP,
 Passport by default: `impex.routes.middleware` is `['api', 'auth:api']`
 (`laravel/passport` comes with Impex; run `php artisan passport:install`, put the
 `api` guard on the `passport` driver in `config/auth.php` and `HasApiTokens` on
-the user model; replace `auth:api` to keep another guard). Add auth middleware
-to `impex.mcp.web.middleware` too, such as `['api', 'auth:api']`, before enabling
-the web MCP transport: both trigger and cancel workflows and read every recorded
-payload. Tests sign in with `$this->actingAs($user, 'api')` or `Passport::actingAs($user)`. With
-`impex.authorization` on (the default), both act as the signed-in user: they
+the user model; replace `auth:api` to keep another guard). The JSON API
+(`impex.routes.enabled`) and the web MCP server at `/mcp/impex`
+(`impex.mcp.web.enabled`) are on by default, and `impex.mcp.web.middleware` is
+`['api', 'auth:api']` too: keep an authentication middleware on both, since both
+trigger and cancel workflows and read every recorded payload. The local MCP
+server (`php artisan mcp:start impex`, `impex.mcp.local.enabled`) is on only
+while `APP_ENV` is `local`. Tests sign in with `$this->actingAs($user, 'api')` or `Passport::actingAs($user)`. With
+`impex.authorization.enabled` on (the default), both act as the signed-in user: they
 list only the runs that user owns, attach them as `owner` of runs they start,
 and check every call against the model policies in `impex.policies` (a run's
 owners may do anything; steps, owners, signals and messages follow the run).
@@ -167,7 +170,12 @@ lists every record. Grant them through Guardian (`guardian:sync-permissions`)
 or, without a role store, the Gate; in tests use Keystone's
 `FakePermissions::install()->grant($user, 'impex.runs.view')`.
 Replace a policy by pointing its model at your own class there. Inbound channel
-endpoints are signature-authenticated, never user-authorized.
+endpoints are signature-authenticated, never user-authorized. With
+`impex.authorization.enabled` off (`IMPEX_AUTHORIZATION_ENABLED=false`), every
+signed-in caller passes Impex's ability checks and may do everything; the route
+middleware still authenticates them. Tests that rely on it off set
+`config()->set('impex.authorization.enabled', false)`. A v2.0 config whose
+`authorization` is a plain boolean is still read.
 
 Table names come from `impex.tables` (`'runs' => 'impex_runs'`, ...). Rename
 them before migrating; in your own queries ask
@@ -194,7 +202,7 @@ settings live under
 `atrium.integrations.impex.*` on Atrium's side, never in `config/impex.php`.
 `impex.routes.middleware` decides who may call the API (`auth:api` by default,
 which Atrium 2.1's Passport `laravel_token` cookie satisfies), and with
-`impex.authorization` on every call asks the policies and lists only the
+`impex.authorization.enabled` on every call asks the policies and lists only the
 caller's own runs, unless they hold `impex.runs.view`, which shows every run.
 
 A dashboard reads three endpoints rather than computing figures itself:

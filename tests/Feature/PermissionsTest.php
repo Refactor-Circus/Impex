@@ -22,7 +22,7 @@ use RefactorCircus\Keystone\Testing\FakePermissions;
 use Workbench\App\Models\User;
 
 beforeEach(function (): void {
-    config()->set('impex.authorization', true);
+    config()->set('impex.authorization.enabled', true);
 
     $this->owner = User::forceCreate(['name' => 'Owner', 'email' => 'owner@example.test', 'password' => 'x']);
     $this->user = User::forceCreate(['name' => 'User', 'email' => 'user@example.test', 'password' => 'x']);

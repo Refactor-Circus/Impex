@@ -61,13 +61,13 @@ it('answers with run and message stats', function (): void {
 });
 
 it('asks a guest to sign in when authorization is on', function (): void {
-    config()->set('impex.authorization', true);
+    config()->set('impex.authorization.enabled', true);
 
     $this->getJson(route('impex.stats.show'))->assertUnauthorized();
 });
 
 it('refuses a user the run policy does not let list runs', function (): void {
-    config()->set('impex.authorization', true);
+    config()->set('impex.authorization.enabled', true);
     useStatsPolicy(RunModel::class, RefusingRunPolicy::class);
 
     $ann = User::forceCreate(['name' => 'Ann', 'email' => 'ann@example.test', 'password' => 'x']);
@@ -76,7 +76,7 @@ it('refuses a user the run policy does not let list runs', function (): void {
 });
 
 it('counts only the caller\'s own runs when authorization is on', function (): void {
-    config()->set('impex.authorization', true);
+    config()->set('impex.authorization.enabled', true);
 
     $ann = User::forceCreate(['name' => 'Ann', 'email' => 'ann@example.test', 'password' => 'x']);
     $mine = RunModel::factory()->create(['status' => RunStatus::Running]);
@@ -90,7 +90,7 @@ it('counts only the caller\'s own runs when authorization is on', function (): v
 });
 
 it('sends no message counts to a caller who may not list messages', function (): void {
-    config()->set('impex.authorization', true);
+    config()->set('impex.authorization.enabled', true);
     useStatsPolicy(MessageModel::class, RefusingMessagePolicy::class);
 
     $ann = User::forceCreate(['name' => 'Ann', 'email' => 'ann@example.test', 'password' => 'x']);

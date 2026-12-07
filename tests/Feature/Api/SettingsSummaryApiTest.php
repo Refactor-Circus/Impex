@@ -33,13 +33,13 @@ it('answers with exactly the whitelisted settings', function (): void {
 });
 
 it('asks a guest to sign in when authorization is on', function (): void {
-    config()->set('impex.authorization', true);
+    config()->set('impex.authorization.enabled', true);
 
     $this->getJson(route('impex.settings-summary.show'))->assertUnauthorized();
 });
 
 it('refuses a user without impex.settings.view, even one who may list every run', function (): void {
-    config()->set('impex.authorization', true);
+    config()->set('impex.authorization.enabled', true);
 
     $ann = User::forceCreate(['name' => 'Ann', 'email' => 'ann@example.test', 'password' => 'x']);
     FakePermissions::install()->grant($ann, 'impex.runs.view');
@@ -48,7 +48,7 @@ it('refuses a user without impex.settings.view, even one who may list every run'
 });
 
 it('lets a signed-in user with impex.settings.view read the summary', function (): void {
-    config()->set('impex.authorization', true);
+    config()->set('impex.authorization.enabled', true);
 
     $ann = User::forceCreate(['name' => 'Ann', 'email' => 'ann@example.test', 'password' => 'x']);
     FakePermissions::install()->grant($ann, 'impex.settings.view');

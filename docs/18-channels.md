@@ -261,7 +261,7 @@ supplied** — one with an owner, such as a subscription's endpoint — and to a
 channel whose `options.guard` is `true`. An owned channel's URL is also checked
 when it is created or changed, so a bad URL is refused (`422`) to the person
 entering it rather than discovered at the first delivery. With
-`impex.authorization` on, a channel created through the API or MCP belongs to
+`impex.authorization.enabled` on, a channel created through the API or MCP belongs to
 the user who created it, so it is guarded too.
 
 A guarded send to an unsafe endpoint is recorded and returned as a failed
@@ -319,7 +319,7 @@ POST impex/channels
 - Updating `options` or `credentials` replaces the whole value.
 - Deleting a channel leaves its traffic in the ledger: rows carry the name, not
   a key.
-- With `impex.authorization` on, a stored channel's owner may read, change or
+- With `impex.authorization.enabled` on, a stored channel's owner may read, change or
   delete it; anyone else needs `impex.channels.view`, `.update` or `.delete`,
   which also cover the application's channels (those with no owner). Creating
   one needs `impex.channels.create`.

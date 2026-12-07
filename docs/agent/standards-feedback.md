@@ -5,3 +5,4 @@ Every time work has to break a standard, add a row. `/ring-master-discover-stand
 | Date | Spec | Standard | Deviation | Why |
 | --- | --- | --- | --- | --- |
 | 2026-12-04 | Atrium 2.1 suite upgrade (v2.1.0) | architecture/dependencies | `laravel/passport` is in `require`, and `impex.routes.middleware` defaults to `['api', 'auth:api']` | User decision 2026-12-04: Passport by default with Atrium 2.1. Atrium 2.1's page signs in to the API with Passport's cookie, so every suite API defaults to Passport's `api` guard |
+| 2026-12-07 | Suite config pattern (v2.1.0) | architecture/configuration | `impex.routes.enabled` and `impex.mcp.web.enabled` default on (local MCP on only while `APP_ENV` is `local`), departing from "optional behaviour is an opt-in flag that defaults to false" | User decision 2026-12-07: every suite API, authorization and web MCP on by default, same settings pattern across all packages |

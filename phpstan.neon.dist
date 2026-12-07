@@ -5,3 +5,7 @@ parameters:
         - config
         - database
     tmpDir: build/phpstan
+    # The package's own config directory, where env() belongs; Larastan
+    # otherwise looks for the host application's config_path().
+    configDirectories:
+        - config

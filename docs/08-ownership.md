@@ -79,12 +79,17 @@ RunModel::query()->whereOwnedByAny(app(OwnerScope::class)->expand($customer))->g
 Impex registers a policy for each of its models from `impex.policies`, and the
 JSON API and MCP tools check every call against them. This is on by default;
 turn it off only for a trusted operator surface, where the route middleware is
-the only check:
+the only check. Off, every signed-in caller passes Impex's ability checks and
+may do everything:
 
 ```php
-// config/impex.php
-'authorization' => false,
+// config/impex.php (or IMPEX_AUTHORIZATION_ENABLED=false)
+'authorization' => [
+    'enabled' => false,
+],
 ```
+
+A published v2.0 config whose `authorization` is a plain boolean is still read.
 
 With it on, every call acts as the authenticated user:
 

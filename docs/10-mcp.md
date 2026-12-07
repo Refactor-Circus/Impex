@@ -4,25 +4,27 @@ The same operations over MCP as over HTTP. Both surfaces call one Action, so
 they cannot drift.
 
 ```php
-// config/impex.php — both transports ship disabled
+// config/impex.php
 'mcp' => [
     'web' => [
-        'enabled' => true,
+        'enabled' => filter_var(env('IMPEX_MCP_WEB_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
         'route' => 'mcp/impex',
         'middleware' => ['api', 'auth:api'],
     ],
     'local' => [
-        'enabled' => true,
+        'enabled' => filter_var(env('IMPEX_MCP_LOCAL_ENABLED', env('APP_ENV') === 'local'), FILTER_VALIDATE_BOOLEAN),
         'handle' => 'impex',
     ],
 ],
 ```
 
-**Add auth middleware to the web transport before enabling it**, such as
-Passport's `['api', 'auth:api']`, the guard the HTTP API uses by default. The
-server triggers and cancels workflows and reads every recorded payload.
+The web transport is on by default at `/mcp/impex`, behind Passport's
+`auth:api`, the guard the HTTP API uses. Replace it to keep another guard, but
+**always keep an authentication middleware on the web transport**: the server
+triggers and cancels workflows and reads every recorded payload. The local
+transport (`php artisan mcp:start impex`) is on only while `APP_ENV` is `local`.
 
-With `impex.authorization` on, each tool acts as the authenticated user and
+With `impex.authorization.enabled` on, each tool acts as the authenticated user and
 checks the same policy ability as its HTTP endpoint; a denied call answers
 `Unauthorized.`. See [Ownership](08-ownership.md#authorizing-the-api).
 
