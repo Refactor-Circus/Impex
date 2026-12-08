@@ -60,7 +60,7 @@ use RefactorCircus\Keystone\Mcp\Server;
     'shows what was rolled back. The ledger (list-messages-tool) records every payload that has crossed the '.
     'application boundary in either direction, linked to the run and step that caused it. Payloads are never '.
     'inlined in listings — large results live on an artifact disk and are referenced by id. '.
-    'A failed message can be replayed (replay-message-tool), unchanged or with a body edited after reading it with '.
+    'A failed message can be replayed (replay-message-tool), unchanged or, when its body is JSON, with the body edited after reading it with '.
     'show-message-body-tool: the original is never changed, and the replay is a new message linked to it. '.
     'Every channel (list-channels-tool) is a named way in or out — http, mail or file — and every crossing is in the '.
     'ledger. Subscribers follow streams (list-streams-tool) through subscriptions: changes are pushed to a '.

@@ -503,28 +503,20 @@ var se = /* @__PURE__ */ C({
 		retry: "Retry",
 		edit: "Edit and retry",
 		edit_title: "Edit the body, then retry",
-		editor: "Message body",
-		line_numbers: "Line numbers",
-		line_of: "Line {line} of {count}",
-		insert_line: "Insert line below",
-		delete_line: "Delete line",
-		move_up: "Move up",
-		move_down: "Move down",
-		syntax_valid: "Valid {syntax}",
-		syntax_invalid: "Invalid {syntax}",
 		too_large: "This body is {bytes} bytes, over the {max}-byte limit for editing. You can still retry it unchanged.",
 		too_large_edit: "The edited body is over the {max}-byte limit for editing.",
 		reasons: {
 			not_kept: "This message's body was not kept (the channel's body policy), so it cannot be retried.",
 			artifact_missing: "The artifact that held this message's body is gone, so it cannot be retried.",
 			binary: "This body is binary, so it cannot be edited. You can still retry it unchanged.",
-			too_large: "This body is over the limit for editing. You can still retry it unchanged."
+			too_large: "This body is over the limit for editing. You can still retry it unchanged.",
+			not_json: "Only a JSON body can be edited. You can still retry this one unchanged.",
+			too_complex: "This body has more fields than the editor can show. You can still retry it unchanged."
 		},
 		review: "Review changes",
 		back: "Back to editing",
 		send: "Send",
 		unchanged: "No changes: the original body will be sent as it is.",
-		diff_summary: "{added} lines added, {removed} lines removed.",
 		done: "Retried as message {id}.",
 		replay_of: "Replay of",
 		body_edited: "Body edited",
@@ -533,20 +525,10 @@ var se = /* @__PURE__ */ C({
 		replays: "Replays",
 		edited: "Edited",
 		changes_title: "What changes",
-		changes_unknown: "The edited text no longer reads as {format}, so only the raw diff can show what changed.",
-		show_raw_diff: "Show raw diff",
-		hide_raw_diff: "Hide raw diff"
+		invalid: "Fix the highlighted fields before reviewing."
 	},
 	editor: {
-		edit_raw: "Advanced: edit raw",
 		json_hint: "Edit the fields below. The body is sent in its original layout.",
-		csv_hint: "Edit the cells below. The delimiter, quoting and line endings are kept.",
-		raw_hint: "Editing the raw text.",
-		raw_warning: "Your changes in the form carry over as text. Switching back reads the text again, so it must still be valid.",
-		json_unparsed: "This text is not valid JSON, so it stays in the raw editor",
-		csv_unparsed: "This text cannot be read as CSV, so it stays in the raw editor",
-		not_json: "The text is not a single JSON value.",
-		not_csv: "It needs a header row and rows of the same number of columns.",
 		not_a_number: "Enter a number, such as 3 or 2.50.",
 		value: "Value",
 		empty_object: "No fields.",
@@ -558,7 +540,6 @@ var se = /* @__PURE__ */ C({
 		move_item_up: "Move item {number} up",
 		move_item_down: "Move item {number} down",
 		row_actions: "Row",
-		column: "Column {number}",
 		cell: "Row {row}, {column}",
 		add_cell: "Add {column} to row {row}",
 		open_cell: "Edit {column} of row {row}",
@@ -606,7 +587,7 @@ var se = /* @__PURE__ */ C({
 	{
 		path: "/impex/messages/:message",
 		name: "impex-messages-message",
-		component: () => import("./chunks/_message_-gFY8e1xW.js")
+		component: () => import("./chunks/_message_-BgpC4sm2.js")
 	},
 	{
 		path: "/impex/messages",

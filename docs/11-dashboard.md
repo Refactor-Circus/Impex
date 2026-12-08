@@ -10,9 +10,9 @@ refuses it.
 Impex ships its own Atrium front-end module, which renders the screens,
 widgets, search and the settings panel that Impex 0.x drew itself: runs, a
 run's steps, owners and signals, the message ledger, flows, channels and
-subscriptions. A message's page also retries it, unchanged or edited: a JSON
-body in a form, a CSV body in a grid, anything else in a line editor, with a
-plain-words summary of the changes before sending (see
+subscriptions. A message's page also retries it, unchanged or, for a JSON
+body, edited in a form, with a plain-words summary of the changes before
+sending (see
 [Replaying a message](07-ledger.md#replaying-a-message)). Its Vue sources live in `atrium/` and build into the committed
 `dist/atrium/` (`atrium.js`, its chunks and `atrium.css`), which `composer.json`
 declares under `extra.atrium`. Atrium discovers the module from Composer's

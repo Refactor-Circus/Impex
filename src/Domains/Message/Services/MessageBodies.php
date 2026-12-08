@@ -7,7 +7,6 @@ namespace RefactorCircus\Impex\Domains\Message\Services;
 use Illuminate\Contracts\Config\Repository as Config;
 use RefactorCircus\Impex\Domains\Artifact\Exceptions\PayloadException;
 use RefactorCircus\Impex\Domains\Message\Data\MessageBody;
-use RefactorCircus\Impex\Domains\Message\Enums\BodySyntax;
 use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
 
 /**
@@ -33,7 +32,7 @@ final class MessageBodies
             unavailable: $unavailable,
             binary: $message->body_encoding === 'base64',
             contentType: $contentType,
-            syntax: BodySyntax::detect($contentType, $content ?? ''),
+            json: $content !== null && (str_contains(strtolower($contentType ?? ''), 'json') || json_validate($content)),
             bytes: $content === null ? $message->bytes : strlen($content),
             editableMaxBytes: $this->editableMaxBytes(),
         );

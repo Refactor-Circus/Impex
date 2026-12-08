@@ -1137,11 +1137,12 @@
                                                     "type": "boolean"
                                                 },
                                                 "reason": {
-                                                    "description": "Why the body cannot be edited: not_kept (the channel's body policy), artifact_missing (pruned), binary, or too_large (over editable_max_bytes). Null when it can.",
+                                                    "description": "Why the body cannot be edited: not_kept (the channel's body policy), artifact_missing (pruned), binary, not_json (only a JSON body can be edited), or too_large (over editable_max_bytes). Null when it can; a body that cannot be edited can still be replayed unchanged.",
                                                     "enum": [
                                                         "not_kept",
                                                         "artifact_missing",
                                                         "binary",
+                                                        "not_json",
                                                         "too_large",
                                                         null
                                                     ],
@@ -1167,15 +1168,6 @@
                                                         "null"
                                                     ]
                                                 },
-                                                "syntax": {
-                                                    "description": "What an edit is checked against before a replay.",
-                                                    "enum": [
-                                                        "json",
-                                                        "xml",
-                                                        "text"
-                                                    ],
-                                                    "type": "string"
-                                                },
                                                 "editable_max_bytes": {
                                                     "description": "The largest body that can be edited (impex.messages.replay.editable_max_bytes).",
                                                     "type": "integer"
@@ -1190,7 +1182,6 @@
                                                 "body",
                                                 "bytes",
                                                 "content_type",
-                                                "syntax",
                                                 "editable_max_bytes"
                                             ]
                                         }
@@ -5454,14 +5445,6 @@
                             "null"
                         ]
                     },
-                    "syntax": {
-                        "type": "string",
-                        "enum": [
-                            "json",
-                            "xml",
-                            "text"
-                        ]
-                    },
                     "editable_max_bytes": {
                         "type": "integer"
                     }
@@ -5474,7 +5457,6 @@
                     "body",
                     "bytes",
                     "content_type",
-                    "syntax",
                     "editable_max_bytes"
                 ],
                 "title": "MessageBodyResource"

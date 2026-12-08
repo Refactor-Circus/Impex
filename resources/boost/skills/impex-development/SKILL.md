@@ -135,7 +135,9 @@ A failed crossing can be replayed, unchanged or with an edited body
 `app(ReplayMessageAction::class)->execute($message, new ReplayMessageData(body: $edited), $user)`):
 inbound through its channel's flow (a new run), outbound through its
 channel's transport. The original never changes; the replay is a new message
-whose `replayed_from_id` names it. Only a kept body can be replayed, so a
+whose `replayed_from_id` names it. Only a JSON body can be edited, and the
+edit must be valid JSON; any other body replays unchanged. Only a kept body
+can be replayed, so a
 channel whose failures you may want to replay keeps them (`body_policy`
 `all` or `failures`).
 

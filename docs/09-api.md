@@ -284,7 +284,6 @@ otherwise `reason` says why: `not_kept` (the channel's body policy),
     "body": "{\"sku\":\"ABC-1\"}",
     "bytes": 15,
     "content_type": "application/json",
-    "syntax": "json",
     "editable_max_bytes": 1048576
   }
 }
@@ -298,8 +297,8 @@ starts a new run; outbound, its channel's transport sends it again. Send
 `201` with the new message, whose `replayed_from_id` names the original (which
 never changes) and, inbound, whose `run_id` is the new run. Needs
 `impex.messages.replay` for a failed message, `impex.messages.replay-any` for
-any other; a body that was not kept, an edit over the editable limit or one
-that no longer parses as JSON or XML is a `422`. See
+any other; a body that was not kept, an edit of a body that is not JSON, an
+edit over the editable limit or one that is not valid JSON is a `422`. See
 [Replaying a message](07-ledger.md#replaying-a-message).
 
 ## Channels

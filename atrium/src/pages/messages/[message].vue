@@ -2,9 +2,9 @@
 import ImpexFlash from '../../components/ImpexFlash.vue'
 import ImpexBodyEditor from '../../components/editor/ImpexBodyEditor.vue'
 import ImpexState from '../../components/ImpexState.vue'
-import { structuredFormat } from '../../components/editor/bodyFormat'
+import { formBody } from '../../components/editor/bodyFormat'
 import { describeChange, summarise } from '../../components/editor/changeSummary'
-import { checkSyntax, diffCounts, diffLines, toLines } from '../../components/editor/lineEditor'
+import { parseJsonDocument } from '../../components/editor/jsonDocument'
 import { formatDate, messagePath, runPath, useImpexAction, useImpexResource } from '../../components/shared'
 import type { AtriumDetailsItem } from '@refactor-circus/atrium'
 import type { components } from '../../../../client/src/schema'
@@ -14,10 +14,9 @@ import type { components } from '../../../../client/src/schema'
  * headers, its body preview, the run it belongs to, and its replays.
  *
  * Retry replays it unchanged (`impex.messages.replay`); Edit and retry loads
- * the full body (`impex.messages.body.show`) into the body editor (a form for
- * JSON, a grid for CSV, the line editor for anything else or as "edit raw"),
- * checks its JSON or XML syntax, lists what changed in plain words with the
- * raw diff behind a disclosure, and replays it once confirmed. The original never changes: a replay is a new
+ * the full body (`impex.messages.body.show`) into a form (only a JSON body
+ * can be edited, and never as raw text), lists what changed in plain words,
+ * and replays it once confirmed. The original never changes: a replay is a new
  * message, linked both ways on this page. Who may replay is the API's to say
  * (D-031): a refusal shows the no-access notice.
  */
@@ -36,10 +35,9 @@ const replays = useImpexResource(async client => integrationData(await client.GE
 
 const action = useImpexAction()
 
-/** The editor: closed, editing, or reviewing the diff before sending. */
+/** The editor: closed, editing, or reviewing the changes before sending. */
 const mode = ref<'closed' | 'editing' | 'reviewing'>('closed')
 const draft = ref('')
-const rawDiff = ref(false)
 
 const signature = computed(() => {
   const valid = message.data.value?.signature_valid
@@ -72,12 +70,20 @@ const details = computed<AtriumDetailsItem[]>(() => {
   ]
 })
 
-/** Why the body cannot be edited, as the API says, in words. */
+const original = computed(() => body.data.value?.body ?? '')
+/** The body as the form reads it, when the API says it can be edited. */
+const form = computed(() => body.data.value?.editable ? formBody(original.value) : null)
+
+/** Why the body cannot be edited, as the API or the form says, in words. */
 const notEditable = computed(() => {
   const value = body.data.value
 
-  if (!value || value.editable) {
+  if (!value) {
     return null
+  }
+
+  if (value.editable) {
+    return form.value?.editable === false ? t(`impex.replay.reasons.${form.value.reason}`) : null
   }
 
   return value.reason === 'too_large'
@@ -85,26 +91,16 @@ const notEditable = computed(() => {
     : t(`impex.replay.reasons.${value.reason ?? 'not_kept'}`)
 })
 
-const original = computed(() => body.data.value?.body ?? '')
-const syntax = computed(() => body.data.value?.syntax ?? 'text')
-const check = computed(() => checkSyntax(draft.value, syntax.value))
-const diff = computed(() => diffLines(toLines(original.value), toLines(draft.value)))
-const counts = computed(() => diffCounts(diff.value))
+/** The draft is JSON: a number field holding something else makes it not. */
+const valid = computed(() => parseJsonDocument(draft.value) !== null)
 const changed = computed(() => draft.value !== original.value)
-/** Which editor the body opens in, decided once per body. */
-const format = computed(() => structuredFormat(original.value, syntax.value, body.data.value?.content_type ?? null))
-/** What changed, field by field or row by row; null when the draft no longer parses as its format. */
-const changes = computed(() => summarise(format.value, original.value, draft.value))
 const overLimit = computed(() => new TextEncoder().encode(draft.value).length > (body.data.value?.editable_max_bytes ?? Number.POSITIVE_INFINITY))
+/** What changed, field by field and row by row. */
+const changes = computed(() => summarise(original.value, draft.value) ?? [])
 
 /** Opens, closes or switches the editor. */
 function show(next: 'closed' | 'editing' | 'reviewing'): void {
-  rawDiff.value = false
   mode.value = next
-}
-
-function toggleRawDiff(): void {
-  rawDiff.value = !rawDiff.value
 }
 
 function edit(): void {
@@ -148,7 +144,7 @@ async function replay(edited?: string): Promise<void> {
               <UButton variant="outline" icon="i-lucide-rotate-cw" :loading="action.busy.value" data-testid="impex-message-retry" @click="replay()">
                 {{ t('impex.replay.retry') }}
               </UButton>
-              <UButton v-if="body.data.value.editable" variant="outline" icon="i-lucide-pencil" :disabled="mode !== 'closed'" data-testid="impex-message-edit" @click="edit">
+              <UButton v-if="form?.editable" variant="outline" icon="i-lucide-pencil" :disabled="mode !== 'closed'" data-testid="impex-message-edit" @click="edit">
                 {{ t('impex.replay.edit') }}
               </UButton>
             </template>
@@ -160,62 +156,23 @@ async function replay(edited?: string): Promise<void> {
 
           <UCard v-if="mode !== 'closed'" data-testid="impex-replay-editor">
             <template #header>
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <h2 class="font-medium">{{ t('impex.replay.edit_title') }}</h2>
-                <UBadge :color="check.valid ? 'success' : 'error'" variant="subtle" data-testid="impex-replay-syntax">
-                  {{ check.valid ? t('impex.replay.syntax_valid', { syntax: syntax.toUpperCase() }) : t('impex.replay.syntax_invalid', { syntax: syntax.toUpperCase() }) }}
-                </UBadge>
-              </div>
+              <h2 class="font-medium">{{ t('impex.replay.edit_title') }}</h2>
             </template>
 
             <div class="space-y-3">
-              <ImpexBodyEditor v-show="mode === 'editing'" v-model="draft" :format="format" />
+              <ImpexBodyEditor v-if="form?.editable" v-show="mode === 'editing'" v-model="draft" :document="form.document" />
 
-              <UAlert v-if="!check.valid" color="error" variant="subtle" icon="i-lucide-circle-alert" :title="t('impex.replay.syntax_invalid', { syntax: syntax.toUpperCase() })" :description="check.message" data-testid="impex-replay-syntax-error" />
+              <UAlert v-if="!valid" color="error" variant="subtle" icon="i-lucide-circle-alert" :description="t('impex.replay.invalid')" data-testid="impex-replay-invalid" />
               <UAlert v-if="overLimit" color="error" variant="subtle" icon="i-lucide-circle-alert" :description="t('impex.replay.too_large_edit', { max: body.data.value?.editable_max_bytes ?? 0 })" data-testid="impex-replay-over-limit" />
 
               <div v-if="mode === 'reviewing'" class="space-y-3" data-testid="impex-replay-review-step">
                 <p v-if="!changed" class="text-sm text-muted" data-testid="impex-replay-unchanged">{{ t('impex.replay.unchanged') }}</p>
-                <template v-else-if="format !== 'lines'">
+                <template v-else>
                   <h3 class="text-sm font-medium">{{ t('impex.replay.changes_title') }}</h3>
-                  <ul v-if="changes" class="list-disc space-y-1 pl-5 text-sm" data-testid="impex-replay-changes">
+                  <ul class="list-disc space-y-1 pl-5 text-sm" data-testid="impex-replay-changes">
                     <li v-for="(change, index) in changes" :key="index">{{ describeChange(change, t) }}</li>
                   </ul>
-                  <p v-else class="text-sm text-muted" data-testid="impex-replay-changes-unknown">{{ t('impex.replay.changes_unknown', { format: format.toUpperCase() }) }}</p>
                 </template>
-
-                <UButton
-                  v-if="changed && format !== 'lines'"
-                  size="xs"
-                  variant="link"
-                  :icon="rawDiff ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
-                  :aria-expanded="rawDiff"
-                  aria-controls="impex-replay-diff"
-                  data-testid="impex-replay-show-diff"
-                  @click="toggleRawDiff"
-                >
-                  {{ rawDiff ? t('impex.replay.hide_raw_diff') : t('impex.replay.show_raw_diff') }}
-                </UButton>
-
-                <div v-if="changed && (rawDiff || format === 'lines')" id="impex-replay-diff" class="space-y-2" data-testid="impex-replay-diff">
-                  <p class="text-sm text-muted" data-testid="impex-replay-diff-summary">
-                    {{ t('impex.replay.diff_summary', { added: counts.added, removed: counts.removed }) }}
-                  </p>
-                  <div class="max-h-[32rem] overflow-auto rounded-md border border-default font-mono text-xs leading-5">
-                    <div
-                      v-for="(line, index) in diff"
-                      :key="index"
-                      class="flex whitespace-pre"
-                      :class="line.kind === 'added' ? 'bg-success/10 text-success' : line.kind === 'removed' ? 'bg-error/10 text-error' : ''"
-                      :data-kind="line.kind"
-                    >
-                      <span class="w-10 shrink-0 select-none px-1 text-right text-muted">{{ line.before ?? '' }}</span>
-                      <span class="w-10 shrink-0 select-none px-1 text-right text-muted">{{ line.after ?? '' }}</span>
-                      <span class="w-4 shrink-0 select-none">{{ line.kind === 'added' ? '+' : line.kind === 'removed' ? '-' : ' ' }}</span>
-                      <span>{{ line.text }}</span>
-                    </div>
-                  </div>
-                </div>
               </div>
             </div>
 
@@ -224,14 +181,14 @@ async function replay(edited?: string): Promise<void> {
                 <UButton variant="ghost" data-testid="impex-replay-cancel" @click="show('closed')">
                   {{ t('impex.common.cancel') }}
                 </UButton>
-                <UButton v-if="mode === 'editing'" :disabled="!check.valid || overLimit" data-testid="impex-replay-review" @click="show('reviewing')">
+                <UButton v-if="mode === 'editing'" :disabled="!valid || overLimit" data-testid="impex-replay-review" @click="show('reviewing')">
                   {{ t('impex.replay.review') }}
                 </UButton>
                 <template v-else>
                   <UButton variant="outline" data-testid="impex-replay-back" @click="show('editing')">
                     {{ t('impex.replay.back') }}
                   </UButton>
-                  <UButton icon="i-lucide-send" :disabled="!check.valid || overLimit" :loading="action.busy.value" data-testid="impex-replay-send" @click="replay(draft)">
+                  <UButton icon="i-lucide-send" :disabled="!valid || overLimit" :loading="action.busy.value" data-testid="impex-replay-send" @click="replay(draft)">
                     {{ t('impex.replay.send') }}
                   </UButton>
                 </template>

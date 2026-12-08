@@ -24,7 +24,7 @@ final class ReplayMessageTool extends Tool
     {
         return [
             'message' => $schema->string()->description('The id of the message to replay.')->required(),
-            'body' => $schema->string()->description('The edited body, as it should be sent or received. Leave it out to replay the original unchanged. A JSON or XML body must still parse.'),
+            'body' => $schema->string()->description('The edited body, as it should be sent or received. Leave it out to replay the original unchanged. Only a JSON body can be edited, and the edit must be valid JSON.'),
         ];
     }
 

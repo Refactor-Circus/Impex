@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace RefactorCircus\Impex\Domains\Message\Data;
 
-use RefactorCircus\Impex\Domains\Message\Enums\BodySyntax;
-
 /**
  * A ledger message's body as an editor loads it: the content when the ledger
  * still has it, why not when it does not, and whether it may be edited.
@@ -17,6 +15,8 @@ final readonly class MessageBody
     public const string ARTIFACT_MISSING = 'artifact_missing';
 
     public const string BINARY = 'binary';
+
+    public const string NOT_JSON = 'not_json';
 
     public const string TOO_LARGE = 'too_large';
 
@@ -32,7 +32,8 @@ final readonly class MessageBody
         public ?string $unavailable,
         public bool $binary,
         public ?string $contentType,
-        public BodySyntax $syntax,
+        /** Whether the body is JSON: its kept content type says so, or it parses as JSON. */
+        public bool $json,
         public int $bytes,
         public int $editableMaxBytes,
     ) {}
@@ -43,8 +44,9 @@ final readonly class MessageBody
     }
 
     /**
-     * Whether an editor may load and change it: kept, text, and no larger
-     * than `impex.messages.replay.editable_max_bytes`.
+     * Whether an editor may load and change it: kept, text, JSON, and no
+     * larger than `impex.messages.replay.editable_max_bytes`. Any other body
+     * can only be replayed unchanged.
      */
     public function editable(): bool
     {
@@ -59,6 +61,7 @@ final readonly class MessageBody
         return match (true) {
             $this->unavailable !== null => $this->unavailable,
             $this->binary => self::BINARY,
+            ! $this->json => self::NOT_JSON,
             $this->bytes > $this->editableMaxBytes => self::TOO_LARGE,
             default => null,
         };

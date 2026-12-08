@@ -13,7 +13,6 @@ use RefactorCircus\Impex\Domains\Channel\Services\ChannelRegistry;
 use RefactorCircus\Impex\Domains\Channel\Services\ChannelSender;
 use RefactorCircus\Impex\Domains\Message\Data\MessageBody;
 use RefactorCircus\Impex\Domains\Message\Data\ReplayMessageData;
-use RefactorCircus\Impex\Domains\Message\Enums\BodySyntax;
 use RefactorCircus\Impex\Domains\Message\Enums\Direction;
 use RefactorCircus\Impex\Domains\Message\Events\MessageReplayedActionEvent;
 use RefactorCircus\Impex\Domains\Message\Events\MessageReplayingActionEvent;
@@ -137,8 +136,8 @@ final class ReplayMessageAction
     }
 
     /**
-     * An edited body is text no larger than the editable limit, and parses
-     * as the original's JSON or XML.
+     * Only a JSON body can be edited, and the edit must be JSON too, no
+     * larger than the editable limit. Any other body replays unchanged.
      */
     private function checkEdit(MessageBody $original, string $body): void
     {
@@ -146,12 +145,16 @@ final class ReplayMessageAction
             throw ValidationException::withMessages(['body' => 'A binary body cannot be edited; replay it unchanged.']);
         }
 
+        if (! $original->json) {
+            throw ValidationException::withMessages(['body' => 'Only a JSON body can be edited; this message\'s body is not JSON, so replay it unchanged.']);
+        }
+
         if (strlen($body) > $original->editableMaxBytes) {
             throw ValidationException::withMessages(['body' => sprintf('The edited body is %d bytes, over the %d-byte limit for editing.', strlen($body), $original->editableMaxBytes)]);
         }
 
-        if (! $original->syntax->accepts($body)) {
-            throw ValidationException::withMessages(['body' => sprintf('The edited body is not valid %s.', $original->syntax === BodySyntax::Xml ? 'XML' : 'JSON')]);
+        if (! json_validate($body)) {
+            throw ValidationException::withMessages(['body' => 'The edited body is not valid JSON.']);
         }
     }
 
@@ -190,7 +193,7 @@ final class ReplayMessageAction
     {
         $receipt = $this->sender->send($channel, new OutboundMessage(
             body: $body,
-            headers: ['Content-Type' => $original->contentType ?? $this->contentType($original->syntax)],
+            headers: ['Content-Type' => $original->contentType ?? $this->contentType($original, $body)],
             endpoint: $this->endpoint($message),
             method: $message->method,
             links: ['run_id' => $message->run_id, 'step_id' => $message->step_id],
@@ -229,12 +232,15 @@ final class ReplayMessageAction
         return $message->endpoint;
     }
 
-    private function contentType(BodySyntax $syntax): string
+    /**
+     * The content type to send a body the channel kept none for with.
+     */
+    private function contentType(MessageBody $original, string $body): string
     {
-        return match ($syntax) {
-            BodySyntax::Json => 'application/json',
-            BodySyntax::Xml => 'application/xml',
-            BodySyntax::Text => 'text/plain',
+        return match (true) {
+            $original->json => 'application/json',
+            str_starts_with(ltrim($body), '<') => 'application/xml',
+            default => 'text/plain',
         };
     }
 }

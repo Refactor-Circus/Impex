@@ -17,9 +17,9 @@ final readonly class ReplayMessageData extends Data
     ) {}
 
     /**
-     * Only the shape: whether an edited body fits the editable limit and
-     * parses as the original's syntax depends on the message, so the action
-     * checks those.
+     * Only the shape: whether the original is JSON, and whether an edit is
+     * valid JSON within the editable limit, depend on the message, so the
+     * action checks those.
      *
      * @return array<string, array<int, mixed>>
      */

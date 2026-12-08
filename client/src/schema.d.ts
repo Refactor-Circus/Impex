@@ -769,8 +769,6 @@ export interface components {
             body: string | null;
             bytes: number;
             content_type: string | null;
-            /** @enum {string} */
-            syntax: "json" | "xml" | "text";
             editable_max_bytes: number;
         };
         /** MessageResource */
@@ -1639,20 +1637,15 @@ export interface operations {
                             /** @description Whether the body can be edited before a replay. */
                             editable: boolean;
                             /**
-                             * @description Why the body cannot be edited: not_kept (the channel's body policy), artifact_missing (pruned), binary, or too_large (over editable_max_bytes). Null when it can.
+                             * @description Why the body cannot be edited: not_kept (the channel's body policy), artifact_missing (pruned), binary, not_json (only a JSON body can be edited), or too_large (over editable_max_bytes). Null when it can; a body that cannot be edited can still be replayed unchanged.
                              * @enum {string|null}
                              */
-                            reason: "not_kept" | "artifact_missing" | "binary" | "too_large" | null;
+                            reason: "not_kept" | "artifact_missing" | "binary" | "not_json" | "too_large" | null;
                             /** @description The body exactly as it crossed, when it can be edited. */
                             body: string | null;
                             bytes: number;
                             /** @description The content type among the headers the channel kept. */
                             content_type: string | null;
-                            /**
-                             * @description What an edit is checked against before a replay.
-                             * @enum {string}
-                             */
-                            syntax: "json" | "xml" | "text";
                             /** @description The largest body that can be edited (impex.messages.replay.editable_max_bytes). */
                             editable_max_bytes: number;
                         };

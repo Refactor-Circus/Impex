@@ -1,10 +1,8 @@
 import { canonical, isScalar, parseJsonDocument } from './jsonDocument'
 import type { JsonNode } from './jsonDocument'
-import { parseCsvDocument } from './csvDocument'
-import type { CsvCell } from './csvDocument'
 
 /*
- * What an edit changed, per field and row, for the review step: "lines: row 2
+ * What a JSON edit changed, per field and row, for the review step: "lines: row 2
  * removed", "lines row 1 qty: 2 → 3", "customer.email changed". Rows are
  * matched by content (a longest common subsequence), so deleting row 2 reads
  * as that, not as every later row changing; a row whose place changed with
@@ -199,54 +197,14 @@ function sameRow(a: JsonNode, b: JsonNode): boolean {
   return a.entries.some(entry => b.entries.some(other => other.key === entry.key && canonical(other.value) === canonical(entry.value)))
 }
 
-const NUMERIC = /^-?\d+(?:[.,]\d+)?$/
-
-/** The changes between two CSV grids, named by the header's columns. */
-export function csvChanges(header: readonly CsvCell[], before: readonly CsvCell[][], after: readonly CsvCell[][]): Change[] {
-  const values = (row: readonly CsvCell[]): string => JSON.stringify(row.map(cell => cell.value))
-
-  return listChanges(before, after, values, [], (a, b, path) => b.flatMap((cell, column) => {
-    const was = a[column]?.value ?? ''
-
-    if (was === cell.value) {
-      return []
-    }
-
-    const at = pathLabel([...path, { key: header[column]?.value || `column ${column + 1}` }])
-
-    return NUMERIC.test(was) && NUMERIC.test(cell.value)
-      ? [{ kind: 'value', path: at, before: was, after: cell.value } as Change]
-      : [{ kind: 'changed', path: at } as Change]
-  }), (a, b) => a.some((cell, column) => b[column]?.value === cell.value))
-}
-
 /**
- * What changed between two bodies of a format, or null when either does not
- * parse as it (the raw diff is all there is then).
+ * What changed between two JSON bodies, or null when either does not parse.
  */
-export function summarise(format: 'json' | 'csv' | 'lines', before: string, after: string): Change[] | null {
-  if (format === 'json') {
-    const a = parseJsonDocument(before)
-    const b = parseJsonDocument(after)
+export function summarise(before: string, after: string): Change[] | null {
+  const a = parseJsonDocument(before)
+  const b = parseJsonDocument(after)
 
-    return a && b ? jsonChanges(a.root, b.root) : null
-  }
-
-  if (format === 'csv') {
-    const a = parseCsvDocument(before)
-    const b = parseCsvDocument(after)
-
-    if (!a || !b) {
-      return null
-    }
-
-    return [
-      ...(JSON.stringify(a.header.map(cell => cell.value)) === JSON.stringify(b.header.map(cell => cell.value)) ? [] : [{ kind: 'changed', path: 'header' } as Change]),
-      ...csvChanges(b.header, a.rows, b.rows)
-    ]
-  }
-
-  return null
+  return a && b ? jsonChanges(a.root, b.root) : null
 }
 
 type Translate = (key: string, values: Record<string, unknown>) => string

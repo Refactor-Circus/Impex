@@ -695,13 +695,11 @@ diffs it. The module's components compose Nuxt UI (`UTable`, `UForm`,
 `<table>`, `<button>`, `<input>` or `<a href>`; `atrium/test/nuxt-ui-guard.test.ts`
 enforces it.
 
-A message's page retries it unchanged or edited. Edit and retry opens a JSON
-body as a form (typed fields, nested objects as sections, arrays of objects
-as tables of rows to edit, add, delete and reorder) and a CSV body as a grid,
-and writes the edit back in the body's own layout; anything else (XML, EDI,
-text) opens in a line editor, which "Advanced: edit raw" also offers for JSON
-and CSV. Before sending, it lists what changed in plain words ("lines row 1
-qty: 2 → 3"), with the raw diff behind "Show raw diff". See
+A message's page retries it unchanged or edited. Only a JSON body can be
+edited, and only in a form (typed fields, nested objects as sections, arrays
+of objects as tables of rows to edit, add, delete and reorder), never as raw
+text; the form writes the edit back in the body's own layout. Before sending,
+it lists what changed in plain words ("lines row 1 qty: 2 → 3"). See
 [Replaying a message](docs/07-ledger.md#replaying-a-message).
 
 What a viewer sees follows the API's own authorization: `impex.routes.middleware`

@@ -54,7 +54,7 @@ name through `execute_tools`:
 | `detach-run-owner-tool` | Remove one |
 | `list-messages-tool` | The data-flow ledger |
 | `show-message-tool` | One message with headers and body preview |
-| `show-message-body-tool` | One message's full body, to edit before a replay, or why it cannot be edited |
+| `show-message-body-tool` | One message's full body, to edit before a replay (JSON only), or why it cannot be edited |
 | `replay-message-tool` | Replay a message through the path it took, unchanged or with an edited `body`. Answers with the new message |
 | `list-channels-tool` | Every channel, inbound and outbound, configured and stored. Never returns secrets. |
 | `show-channel-tool` | One channel by name |

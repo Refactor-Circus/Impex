@@ -89,7 +89,6 @@ export const messageBody = {
   body: '{\n  "sku": "ABC-1",\n  "qty": 1\n}',
   bytes: 30,
   content_type: 'application/json',
-  syntax: 'json',
   editable_max_bytes: 1048576
 } satisfies Schemas['MessageBodyResource']
 
