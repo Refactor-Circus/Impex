@@ -235,7 +235,57 @@ $run->messages;                       // everything this run caused
 ```
 GET impex/messages?direction=inbound&channel=supplier-feed
 GET impex/messages/{message}
+GET impex/messages/{message}/body
+GET impex/messages?replayed_from={message}
 ```
+
+## Replaying a message
+
+A failed crossing can be sent again, unchanged or with its body edited, from
+the API, MCP (`replay-message-tool`) or the Atrium message page:
+
+```
+POST impex/messages/{message}/replay            # unchanged
+POST impex/messages/{message}/replay  {"body": "{\"sku\":\"ABC-2\"}"}
+```
+
+A replay takes the path the original took. Inbound, the body is recorded on
+its channel and handed to the channel's flow exactly as a webhook is (the
+channel's profile is asked, the flow starts on the channel's queue), which
+starts a new run; the signature is not checked again, since an operator, not
+the upstream, sent it. Outbound, it is sent again through the channel's
+transport, to the endpoint the original went to, with the channel's headers,
+signing and endpoint guard, and with a fresh message id, so a receiver that
+dedupes by `webhook-id` does not drop it.
+
+The ledger is write-once: the original never changes. The replay is a new
+message whose `replayed_from_id` names the original, with `replayed_by_type`
+and `replayed_by_id` (who replayed it) and `body_edited`. It carries no
+idempotency key, so it is never folded into the original. With Keen
+installed, the audit entry is about the original and records the replay's id
+and a summary of the edit (lines added and removed, sizes, sha256s), never
+the body.
+
+Only failed messages can be replayed with `impex.messages.replay`: an error,
+an answer of 400 or more, a signature that did not check out, or an inbound
+message whose run failed. `impex.messages.replay-any` replays any message.
+
+A replay is refused with a `422` when:
+
+- the body was not kept (the channel's body policy) or the artifact that held
+  it is gone;
+- the channel is no longer configured, faces the other way, is disabled, or
+  (inbound) starts no flow; an outbound mail channel cannot be replayed, since
+  the ledger holds the MIME message, not the mailable;
+- the edited body is over `impex.messages.replay.editable_max_bytes` (1 MiB by
+  default), is a binary body, or no longer parses as the original's JSON or
+  XML (by the content type the channel kept, else by its first character);
+- `impex.messages.replay.enabled` is off.
+
+`GET impex/messages/{message}/body` loads the body for an editor: `body` is set
+when it can be edited, otherwise `reason` is `not_kept`, `artifact_missing`,
+`binary` or `too_large`. A body over the editable limit can still be replayed
+unchanged.
 
 ## Retention
 

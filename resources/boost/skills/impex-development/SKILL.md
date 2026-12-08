@@ -130,6 +130,15 @@ calls, `Impex::http($channel, $runId, $stepId)`) so every call lands in the
 ledger with the run and step that made it. Name only the headers worth storing —
 `store_headers` exists because webhook headers routinely carry credentials.
 
+A failed crossing can be replayed, unchanged or with an edited body
+(`POST impex/messages/{message}/replay`, `replay-message-tool`, or
+`app(ReplayMessageAction::class)->execute($message, new ReplayMessageData(body: $edited), $user)`):
+inbound through its channel's flow (a new run), outbound through its
+channel's transport. The original never changes; the replay is a new message
+whose `replayed_from_id` names it. Only a kept body can be replayed, so a
+channel whose failures you may want to replay keeps them (`body_policy`
+`all` or `failures`).
+
 ### 7. Trigger it
 
 ```php
@@ -161,12 +170,13 @@ and check every call against the model policies in `impex.policies` (a run's
 owners may do anything; steps, owners, signals and messages follow the run).
 Everyone else needs an `impex.*` ability (`ImpexAbilities`, defined in
 Keystone's `Abilities`: `impex.runs.view|start|signal|cancel|retry|share`,
-`impex.batches.view`, `impex.messages.view`, `impex.artifacts.view`,
+`impex.batches.view`, `impex.messages.view|replay|replay-any`, `impex.artifacts.view`,
 `impex.flows.view`, `impex.channels.view|create|update|delete`,
 `impex.streams.view`, `impex.subscribers.view|create|update|delete`,
 `impex.subscriptions.view|create|update|delete|export`, `impex.deliveries.view`,
 `impex.settings.view`, `impex.audit.view`), which allows it on every record and
-lists every record. Grant them through Guardian (`guardian:sync-permissions`)
+lists every record (`impex.messages.replay` only failed messages;
+`impex.messages.replay-any`, which no role holds by default, any). Grant them through Guardian (`guardian:sync-permissions`)
 or, without a role store, the Gate; in tests use Keystone's
 `FakePermissions::install()->grant($user, 'impex.runs.view')`.
 Replace a policy by pointing its model at your own class there. Inbound channel

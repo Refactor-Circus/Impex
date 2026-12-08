@@ -220,7 +220,9 @@ return [
     |--------------------------------------------------------------------------
     |
     | How much of a body is kept inline for the dashboard's list view. The full
-    | body always lives on the artifact disk, so this is display only.
+    | body always lives on the artifact disk, so this is display only. Also
+    | how large an outbound body is recorded whole, and whether and how
+    | messages are replayed (`replay`, below).
     |
     */
 
@@ -234,6 +236,36 @@ return [
         */
 
         'max_recorded_bytes' => 16 * 1024 * 1024,
+
+        /*
+        | Replay. Replaying a message (`POST impex/messages/{message}/replay`,
+        | the replay-message-tool) sends it through the path it took,
+        | unchanged or with an edited body. Inbound, the body is fed to its
+        | channel's flow and starts a new run; outbound, it is sent again
+        | through its channel's transport, with the channel's signing and
+        | endpoint guard. The original is never changed: the replay is a new
+        | message linked to it, and its audit entry records a summary of the
+        | edit, never the body. A message whose body was not kept cannot be
+        | replayed.
+        |
+        | enabled:            On by default (IMPEX_MESSAGE_REPLAY_ENABLED).
+        |                     Off refuses every replay with a 422.
+        | editable_max_bytes: The largest body an editor loads
+        |                     (`GET impex/messages/{message}/body`) and an
+        |                     edited replay may carry
+        |                     (IMPEX_MESSAGE_REPLAY_EDITABLE_MAX_BYTES). A
+        |                     larger body can still be replayed unchanged.
+        |
+        | Who may replay is an ability, not a setting: `impex.messages.replay`
+        | for failed messages, `impex.messages.replay-any` for any (no role
+        | holds it by default: replaying a message that succeeded sends it
+        | twice). Both routes sit behind `routes.middleware` (auth:api).
+        */
+
+        'replay' => [
+            'enabled' => filter_var(env('IMPEX_MESSAGE_REPLAY_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+            'editable_max_bytes' => (int) env('IMPEX_MESSAGE_REPLAY_EDITABLE_MAX_BYTES', 1024 * 1024),
+        ],
     ],
 
     /*

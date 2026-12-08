@@ -26,7 +26,7 @@ UI is [Atrium 2.1](#ui-atrium-21-optional), which loads Impex's own Atrium
 front-end module (built JavaScript in `dist/atrium`) and renders Impex through
 that client.
 
-> **Status: v2.1.0.** Everything below is built and tested: engine, ledger,
+> **Status: v2.2.0.** Everything below is built and tested: engine, ledger,
 > JSON API, OpenAPI document, TypeScript client and MCP server.
 
 ## Installation
@@ -476,6 +476,7 @@ GET    impex/runs/{run}/steps             POST   impex/runs/{run}/signals
 GET    impex/runs/{run}/owners            POST   impex/runs/{run}/owners
 DELETE impex/runs/{run}/owners/{owner}
 GET    impex/messages                     GET    impex/messages/{message}
+GET    impex/messages/{message}/body      POST   impex/messages/{message}/replay
 GET    impex/channels                     POST   impex/channels
 GET    impex/channels/{name}              PATCH  impex/channels/{channel}
 DELETE impex/channels/{channel}           POST   impex/channels/{channel}/rotate-secret
@@ -564,7 +565,7 @@ const { data: runs } = await impex.GET('/search', { params: { query: { q: 'impor
 
 It ships TypeScript source, with no build step, and is not on an npm registry:
 pin it as a git dependency on the Impex release tag, with a package manager
-that can install a subfolder (pnpm: `github:refactor-circus/impex#v2.1.0&path:/client`).
+that can install a subfolder (pnpm: `github:refactor-circus/impex#v2.2.0&path:/client`).
 See [client/README.md](client/README.md).
 
 Both are generated, never edited by hand. After changing a route, a request or
@@ -833,7 +834,9 @@ Impex defines these abilities in Keystone's `Abilities`
 | `impex.runs.retry` | Retrying any failed run | `admin` |
 | `impex.runs.share` | Attaching and detaching any run's owners | `admin` |
 | `impex.batches.view` | Viewing every batch and its items | `admin` |
-| `impex.messages.view` | Viewing and listing every ledger message, those bound to no run included | `admin` |
+| `impex.messages.view` | Viewing and listing every ledger message, those bound to no run included, with its full body (`GET impex/messages/{message}/body`) | `admin` |
+| `impex.messages.replay` | Replaying a failed ledger message (an error, an answer of 400 or more, a bad signature, or an inbound message whose run failed), unchanged or edited | `admin` |
+| `impex.messages.replay-any` | Replaying any ledger message, one that succeeded included, unchanged or edited | nobody |
 | `impex.artifacts.view` | Viewing every stored artifact | `admin` |
 | `impex.flows.view` | Viewing the flow catalogue and its overrides | `admin`, `member` |
 | `impex.channels.view` | Viewing and listing every channel, the configured ones included | `admin` |
@@ -854,8 +857,10 @@ Impex defines these abilities in Keystone's `Abilities`
 | `impex.settings.view` | Reading the engine's retention, limits and artifact settings (the Atrium settings panel) | `admin` |
 | `impex.audit.view` | Reading Impex's whole history (`GET impex/history`, the history tool); one record's history needs `view` on it instead | `admin` |
 
-`admin` gets every ability: Impex has no purge, no install-wide setting it
-changes and no token it issues, so nothing is held back. `member` gets the
+`admin` gets every ability but `impex.messages.replay-any`: Impex has no
+purge, no install-wide setting it changes and no token it issues, but
+replaying a message that succeeded sends it a second time, so no role holds
+that one until you grant it. `member` gets the
 flow catalogue, the one thing an ordinary user browses; members still see and
 act on what they own. The Atrium widgets follow the stats endpoint
 (`impex.runs.view`, plus `impex.messages.view` for message volume) and its

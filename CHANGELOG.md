@@ -1,6 +1,32 @@
 # Release Notes
 
-## [Unreleased](https://github.com/Refactor-Circus/Impex/compare/v2.1.0...main)
+## [Unreleased](https://github.com/Refactor-Circus/Impex/compare/v2.2.0...main)
+
+## [v2.2.0](https://github.com/Refactor-Circus/Impex/compare/v2.1.0...v2.2.0) - Unreleased
+
+Impex can replay a ledger message: unchanged, or with its body edited, through the path the original took, from the API, MCP and the Atrium message page. The ledger stays write-once: the original never changes, and the replay is a new message linked to it.
+
+### Upgrading
+
+1. Run the new migration (`2026_12_08_000001_add_impex_message_replay_columns`, which adds `replayed_from_id`, `replayed_by_type`, `replayed_by_id` and `body_edited` to `impex_messages`). If you published the migrations, publish again (`php artisan vendor:publish --tag=impex-migrations`).
+2. Grant the new abilities. `admin` is granted `impex.messages.replay` by default; `impex.messages.replay-any` is granted to no role, since replaying a message that succeeded sends it a second time. With refactor-circus/guardian, run `php artisan guardian:sync-permissions` and grant them to existing roles by hand.
+3. A published `config/impex.php` needs nothing: replay reads `impex.messages.replay.enabled` (on) and `impex.messages.replay.editable_max_bytes` (1 MiB) with those defaults. Add the `replay` block under `messages` to change them.
+4. Nothing to rebuild: `dist/atrium/` ships rebuilt, and `@refactor-circus/impex-client` is `2.2.0` (`github:refactor-circus/impex#v2.2.0&path:/client`).
+
+### Added
+
+- `POST impex/messages/{message}/replay` (`impex.messages.replay`) and `replay-message-tool`, sharing `ReplayMessageAction` and `ReplayMessageData` (`body`, optional: absent replays the original unchanged). Inbound, the body is recorded on its channel and handed to the channel's flow through the same `InboundProcessor` the channel endpoint uses (profile, flow, queue), starting a new run; outbound, it is sent again through `ChannelSender` and the channel's transport, to the endpoint the original went to, with the channel's headers, signing and endpoint guard. Answers `201` with the new message. `MessageReplayingActionEvent` and `MessageReplayedActionEvent`; the latter is `Auditable`: its entry is about the original and records the replay's id and a summary of the edit (lines added and removed, sizes, sha256s), never the body.
+- `GET impex/messages/{message}/body` (`impex.messages.body.show`) and `show-message-body-tool`, sharing `ShowMessageBodyAction`: the full body for an editor when it can be edited (`MessageBodyResource`: `available`, `editable`, `reason`, `body`, `syntax`, `content_type`, `editable_max_bytes`), otherwise why not (`not_kept`, `artifact_missing`, `binary`, `too_large`). Needs `view` on the message, as showing it does.
+- A replay is refused with a `422` when the body was not kept or its artifact is gone, when the channel is gone, disabled, faces the other way or (inbound) starts no flow, for an outbound mail channel, when an edit is over the editable limit, binary, or no longer parses as the original's JSON or XML (`BodySyntax`, by the kept content type or by sniffing), and while replay is switched off.
+- Abilities `impex.messages.replay` (a failed message: an error, an answer of 400 or more, a bad signature, or an inbound message whose run failed; `admin`) and `impex.messages.replay-any` (any message; no role), asked by `MessagePolicy::replay()`. `MessageModel::failed()` says which messages failed.
+- Config `impex.messages.replay.enabled` (`IMPEX_MESSAGE_REPLAY_ENABLED`, on) and `impex.messages.replay.editable_max_bytes` (`IMPEX_MESSAGE_REPLAY_EDITABLE_MAX_BYTES`, 1 MiB).
+- `MessageResource` carries `replayed_from_id`, `replayed_by_type`, `replayed_by_id` and `body_edited`, and `GET impex/messages` (and `list-messages-tool`) filters by `replayed_from`.
+- The Atrium message page offers Retry (unchanged) and Edit and retry: a line editor (line numbers; edit, insert, delete and move lines), a diff against the original, a JSON or XML syntax check before sending, and the editable limit named when a body is over it. Both the original and its replays link to each other.
+
+### Changed
+
+- `ReceiveMessageController` starts its channel's flow through `InboundProcessor`, which a replay shares. Behaviour is unchanged.
+- The branch alias is `2.2.x-dev`; `openapi.json` is version `2.2.0`.
 
 ## [v2.1.0](https://github.com/Refactor-Circus/Impex/compare/v2.0.0...v2.1.0) - Unreleased
 

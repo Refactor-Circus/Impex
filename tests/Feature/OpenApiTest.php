@@ -8,6 +8,7 @@ use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Process;
 use RefactorCircus\Impex\Domains\Channel\Resources\ChannelResource;
 use RefactorCircus\Impex\Domains\Flow\Mcp\Tools\ListFlowsTool;
+use RefactorCircus\Impex\Domains\Message\Resources\MessageBodyResource;
 use RefactorCircus\Impex\Domains\Message\Resources\MessageResource;
 use RefactorCircus\Impex\Domains\Run\Http\Resources\RunStatsResource;
 use RefactorCircus\Impex\Domains\Run\Http\Resources\SettingsSummaryResource;
@@ -110,9 +111,9 @@ function openApiDataFields(string $routeName): array
     return array_keys($data['properties'] ?? []);
 }
 
-it('is an OpenAPI 3.1 document for Impex 2.1.0', function (): void {
+it('is an OpenAPI 3.1 document for Impex 2.2.0', function (): void {
     expect(openApiDocument()['openapi'])->toStartWith('3.1.')
-        ->and(openApiDocument()['info']['version'])->toBe('2.1.0');
+        ->and(openApiDocument()['info']['version'])->toBe('2.2.0');
 });
 
 it('matches a fresh export from the workbench', function (): void {
@@ -168,6 +169,7 @@ it('describes the success response with the fields the resource declares', funct
     'runs' => ['impex.runs.index', fn (JsonSchemaTypeFactory $schema): array => array_keys(RunResource::schema($schema))],
     'run' => ['impex.runs.show', fn (JsonSchemaTypeFactory $schema): array => array_keys(RunResource::schema($schema))],
     'messages' => ['impex.messages.index', fn (JsonSchemaTypeFactory $schema): array => array_keys(MessageResource::schema($schema))],
+    'message body' => ['impex.messages.body.show', fn (JsonSchemaTypeFactory $schema): array => array_keys(MessageBodyResource::schema($schema))],
     // The flow list has no resource class: its MCP tool declares the items.
     'flows' => ['impex.flows.index', fn (JsonSchemaTypeFactory $schema): array => array_keys(
         JsonSchema::object(fn (JsonSchemaTypeFactory $schema): array => app(ListFlowsTool::class)->outputSchema($schema))
@@ -185,6 +187,7 @@ it('writes the declared response for every operation it promises', function (): 
         'impex.runs.index',
         'impex.runs.show',
         'impex.messages.index',
+        'impex.messages.body.show',
         'impex.flows.index',
         'impex.channels.index',
         'impex.subscriptions.index',

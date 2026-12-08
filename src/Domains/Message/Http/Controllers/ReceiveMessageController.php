@@ -6,14 +6,13 @@ namespace RefactorCircus\Impex\Domains\Message\Http\Controllers;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use RefactorCircus\Impex\Domains\Channel\Contracts\ChannelProfile;
 use RefactorCircus\Impex\Domains\Channel\Contracts\SignatureValidator;
 use RefactorCircus\Impex\Domains\Channel\Services\ChannelRegistry;
 use RefactorCircus\Impex\Domains\Flow\Exceptions\DisabledFlowException;
 use RefactorCircus\Impex\Domains\Message\Enums\Direction;
+use RefactorCircus\Impex\Domains\Message\Services\InboundProcessor;
 use RefactorCircus\Impex\Domains\Message\Services\MessageRecorder;
-use RefactorCircus\Impex\Domains\Run\Enums\RunTrigger;
-use RefactorCircus\Impex\Impex;
+use RefactorCircus\Impex\Domains\Run\Models\RunModel;
 
 /**
  * Receives inbound traffic on a named channel.
@@ -32,7 +31,7 @@ final class ReceiveMessageController
         string $channel,
         ChannelRegistry $channels,
         MessageRecorder $recorder,
-        Impex $impex,
+        InboundProcessor $processor,
     ): JsonResponse {
         $config = $channels->find($channel);
 
@@ -63,24 +62,12 @@ final class ReceiveMessageController
             return new JsonResponse(['message' => 'Invalid signature.'], 403);
         }
 
-        $profile = app($config->profile);
-
-        if ($profile instanceof ChannelProfile && ! $profile->shouldProcess($request, $config)) {
+        if (! $processor->shouldProcess($config, $request)) {
             return new JsonResponse(['message' => 'Accepted, not processed.', 'message_id' => $message->getKey()], 202);
         }
 
-        if ($config->flow === null) {
-            return new JsonResponse(['message' => 'Accepted.', 'message_id' => $message->getKey()], 202);
-        }
-
         try {
-            $run = $impex->run(
-                slug: $config->flow,
-                arguments: [$this->decode($request)],
-                trigger: RunTrigger::Channel,
-                idempotencyKey: $message->idempotency_key,
-                queue: $config->queue,
-            );
+            $run = $processor->start($config, $message, $request);
         } catch (DisabledFlowException) {
             // Paused, not refused: a 503 tells the sender to try again later,
             // and its idempotency key keeps the retry from becoming a second
@@ -91,7 +78,9 @@ final class ReceiveMessageController
             ], 503, ['Retry-After' => '300']);
         }
 
-        $message->update(['run_id' => $run->getKey()]);
+        if (! $run instanceof RunModel) {
+            return new JsonResponse(['message' => 'Accepted.', 'message_id' => $message->getKey()], 202);
+        }
 
         return new JsonResponse([
             'message' => 'Accepted.',
@@ -109,16 +98,5 @@ final class ReceiveMessageController
         $value = $request->header($header);
 
         return is_string($value) && $value !== '' ? $value : null;
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function decode(Request $request): array
-    {
-        /** @var array<string, mixed> $payload */
-        $payload = $request->json()->all();
-
-        return $payload;
     }
 }

@@ -21,10 +21,12 @@ use RefactorCircus\Keystone\Authorization\Contracts\Permissions;
  * to every record, and lists every record rather than only their own.
  *
  * `grantTo` names the default roles a role store may seed: `admin` gets every
- * ability (Impex has no purge, no install-wide setting it changes and no
- * token it issues, so nothing is held back); `member` gets the flow
- * catalogue, the one thing an ordinary user browses. Members still see and
- * act on the runs, channels and subscribers they own.
+ * ability but one (Impex has no purge, no install-wide setting it changes
+ * and no token it issues); `member` gets the flow catalogue, the one thing
+ * an ordinary user browses. Members still see and act on the runs, channels
+ * and subscribers they own. Nobody is granted `impex.messages.replay-any` by
+ * default: replaying a message that succeeded sends it twice, so an
+ * application grants it on purpose.
  */
 final class ImpexAbilities
 {
@@ -41,7 +43,9 @@ final class ImpexAbilities
         'impex.runs.retry' => 'Retry any failed run.',
         'impex.runs.share' => "Attach and detach any run's owners.",
         'impex.batches.view' => 'View every batch and its items.',
-        'impex.messages.view' => 'View and list every ledger message, those bound to no run included.',
+        'impex.messages.view' => 'View and list every ledger message, those bound to no run included, with its full body.',
+        'impex.messages.replay' => 'Replay a failed ledger message, unchanged or with an edited body.',
+        'impex.messages.replay-any' => 'Replay any ledger message, a successful one included, unchanged or with an edited body.',
         'impex.artifacts.view' => 'View every stored artifact.',
         'impex.flows.view' => 'View the flow catalogue and its overrides.',
         'impex.channels.view' => 'View and list every channel, the configured ones included.',
@@ -71,6 +75,13 @@ final class ImpexAbilities
     private const array FOR_MEMBER = ['impex.flows.view'];
 
     /**
+     * What no default role holds.
+     *
+     * @var array<int, string>
+     */
+    private const array FOR_NOBODY = ['impex.messages.replay-any'];
+
+    /**
      * Define every ability not defined yet: a provider booted twice (tests)
      * defines nothing twice.
      */
@@ -90,7 +101,11 @@ final class ImpexAbilities
      */
     public static function grantTo(string $ability): array
     {
-        return in_array($ability, self::FOR_MEMBER, true) ? ['admin', 'member'] : ['admin'];
+        return match (true) {
+            in_array($ability, self::FOR_NOBODY, true) => [],
+            in_array($ability, self::FOR_MEMBER, true) => ['admin', 'member'],
+            default => ['admin'],
+        };
     }
 
     /**

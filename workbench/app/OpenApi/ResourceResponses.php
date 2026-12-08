@@ -17,6 +17,7 @@ use Illuminate\JsonSchema\Types\Type;
 use RefactorCircus\Impex\Domains\Channel\Resources\ChannelResource;
 use RefactorCircus\Impex\Domains\Flow\Mcp\Tools\ListFlowsTool;
 use RefactorCircus\Impex\Domains\Message\Data\ListMessagesData;
+use RefactorCircus\Impex\Domains\Message\Resources\MessageBodyResource;
 use RefactorCircus\Impex\Domains\Message\Resources\MessageResource;
 use RefactorCircus\Impex\Domains\Run\Data\ListRunsData;
 use RefactorCircus\Impex\Domains\Run\Http\Resources\RunStatsResource;
@@ -50,6 +51,7 @@ final class ResourceResponses extends OperationExtension
             'impex.runs.index' => $schema->object(RunResource::collectionSchema($schema, ListRunsData::pagination())),
             'impex.runs.show' => self::item($schema, RunResource::schema($schema)),
             'impex.messages.index' => $schema->object(MessageResource::collectionSchema($schema, ListMessagesData::pagination())),
+            'impex.messages.body.show' => self::item($schema, MessageBodyResource::schema($schema)),
             // The flow list has no resource: its MCP tool declares the same payload.
             'impex.flows.index' => $schema->object(app(ListFlowsTool::class)->outputSchema($schema)),
             'impex.channels.index' => self::items($schema, ChannelResource::schema($schema)),

@@ -6,11 +6,9 @@ namespace RefactorCircus\Impex\Domains\Message\Http\Requests;
 
 use Illuminate\Http\JsonResponse;
 use RefactorCircus\Impex\Domains\Message\Actions\ShowMessageAction;
-use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
 use RefactorCircus\Impex\Domains\Message\Resources\MessageResource;
-use RefactorCircus\Keystone\Http\Requests\Request;
 
-final class ShowMessageRequest extends Request
+final class ShowMessageRequest extends MessageRequest
 {
     public function authorize(): bool
     {
@@ -20,16 +18,5 @@ final class ShowMessageRequest extends Request
     public function persist(): JsonResponse
     {
         return (new MessageResource(app(ShowMessageAction::class)->execute($this->message())))->response();
-    }
-
-    private function message(): MessageModel
-    {
-        $message = $this->route('message');
-
-        if (! $message instanceof MessageModel) {
-            abort(404);
-        }
-
-        return $message;
     }
 }
