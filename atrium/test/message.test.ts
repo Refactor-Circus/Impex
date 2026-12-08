@@ -7,8 +7,9 @@ import { mockAtriumApi } from '@refactor-circus/atrium/testing'
 /*
  * `impex.message` (AC 54, 56): one ledger entry from `impex.messages.show`,
  * with its body preview and the run it belongs to, and its replays: Retry
- * replays it unchanged, Edit and retry through the line editor, its syntax
- * check and a diff against the original.
+ * replays it unchanged, Edit and retry through a form for JSON, a grid for
+ * CSV or the line editor (for anything else, and as "edit raw"), with a
+ * plain-words summary of the changes and the raw diff behind a disclosure.
  */
 
 const { api } = vi.hoisted(() => ({ api: vi.fn() }))
@@ -99,12 +100,14 @@ describe('impex.message', () => {
       expect(wrapper.find('[data-testid="impex-message-replay-msg-2"]').attributes('href')).toBe('/impex/messages/msg-2')
     })
 
-    it('edits lines, shows the diff, and sends the edited body once confirmed', async () => {
+    it('edits lines in the raw editor, shows the diff, and sends the edited body once confirmed', async () => {
       const calls = mockPackageApi('impex', routes())
 
       const wrapper = await mountImpexPage(MessagePage, '/impex/messages/msg-1')
 
       await wrapper.find('[data-testid="impex-message-edit"]').trigger('click')
+      await settle()
+      await wrapper.find('[data-testid="impex-editor-raw"]').trigger('click')
       await settle()
 
       const textarea = wrapper.find('[data-testid="impex-line-editor"] textarea')
@@ -132,6 +135,12 @@ describe('impex.message', () => {
 
       await wrapper.find('[data-testid="impex-replay-review"]').trigger('click')
 
+      // Reordering the keys changes no value: the summary has nothing to list.
+      expect(wrapper.findAll('[data-testid="impex-replay-changes"] li').map(item => item.text())).toEqual(['qty: 1 → 2'])
+      expect(wrapper.find('[data-testid="impex-replay-diff"]').exists()).toBe(false)
+
+      await wrapper.find('[data-testid="impex-replay-show-diff"]').trigger('click')
+
       expect(wrapper.find('[data-testid="impex-replay-diff-summary"]').text()).toBe('2 lines added, 2 lines removed.')
       expect(wrapper.findAll('[data-testid="impex-replay-diff"] [data-kind="added"]')).toHaveLength(2)
       expect(callsTo(calls, 'POST', '/messages/{message}/replay')).toHaveLength(0)
@@ -152,6 +161,8 @@ describe('impex.message', () => {
       const wrapper = await mountImpexPage(MessagePage, '/impex/messages/msg-1')
 
       await wrapper.find('[data-testid="impex-message-edit"]').trigger('click')
+      await settle()
+      await wrapper.find('[data-testid="impex-editor-raw"]').trigger('click')
       await settle()
 
       const textarea = wrapper.find('[data-testid="impex-line-editor"] textarea')
@@ -211,6 +222,186 @@ describe('impex.message', () => {
 
       expect(wrapper.find('[data-testid="impex-message-details"]').text()).toContain('Replay of')
       expect(wrapper.find('[data-testid="impex-message-details"] a[href="/impex/messages/msg-1"]').exists()).toBe(true)
+    })
+
+    describe('the structured editor', () => {
+      const order = '{\n    "id": "SO-1",\n    "paid": false,\n    "lines": [\n        {"sku": "A", "qty": 2},\n        {"sku": "B", "qty": 1, "options": {"gift": true}}\n    ]\n}'
+
+      async function open(body: Record<string, unknown>) {
+        const calls = mockPackageApi('impex', routes({ 'GET /messages/{message}/body': { data: { ...messageBody, ...body } } }))
+        const wrapper = await mountImpexPage(MessagePage, '/impex/messages/msg-1')
+
+        await wrapper.find('[data-testid="impex-message-edit"]').trigger('click')
+        await settle()
+
+        return { calls, wrapper }
+      }
+
+      type Page = Awaited<ReturnType<typeof open>>['wrapper']
+
+      async function input(wrapper: Page, testid: string, value: string) {
+        await wrapper.find(`[data-testid="${testid}"]`).setValue(value)
+        await settle()
+      }
+
+      async function click(wrapper: Page, testid: string) {
+        await wrapper.find(`[data-testid="${testid}"]`).trigger('click')
+        await settle()
+      }
+
+      function changes(wrapper: Page): string[] {
+        return wrapper.findAll('[data-testid="impex-replay-changes"] li').map(item => item.text())
+      }
+
+      function sent(calls: ReturnType<typeof mockPackageApi>): unknown {
+        return callsTo(calls, 'POST', '/messages/{message}/replay')[0]?.body
+      }
+
+      function sentJson(calls: ReturnType<typeof mockPackageApi>): { lines: Record<string, unknown>[] } {
+        return JSON.parse((sent(calls) as { body: string }).body) as { lines: Record<string, unknown>[] }
+      }
+
+      it('opens JSON as a form with typed fields, and sends an untouched form as the original bytes', async () => {
+        const { calls, wrapper } = await open({})
+
+        expect(wrapper.find('[data-testid="impex-body-editor"]').attributes('data-mode')).toBe('json')
+        expect((wrapper.find('[data-testid="impex-json-sku"]').element as HTMLInputElement).value).toBe('ABC-1')
+        expect((wrapper.find('[data-testid="impex-json-qty"]').element as HTMLInputElement).value).toBe('1')
+        expect(wrapper.find('[data-testid="impex-json-qty"]').attributes('aria-label')).toBe('qty')
+
+        await click(wrapper, 'impex-replay-review')
+
+        expect(wrapper.find('[data-testid="impex-replay-unchanged"]').exists()).toBe(true)
+
+        await click(wrapper, 'impex-replay-send')
+
+        expect(sent(calls)).toEqual({ body: messageBody.body })
+      })
+
+      it('keeps a number a number and a boolean a boolean, in the original layout', async () => {
+        const { calls, wrapper } = await open({ body: order })
+
+        await input(wrapper, 'impex-json-lines-1-qty', '3')
+        await click(wrapper, 'impex-json-paid')
+        await click(wrapper, 'impex-replay-review')
+
+        expect(changes(wrapper)).toEqual(['paid: false → true', 'lines row 1 qty: 2 → 3'])
+
+        await click(wrapper, 'impex-replay-send')
+
+        const body = (sent(calls) as { body: string }).body
+
+        expect(body).toContain('\n    "paid": true,\n')
+        expect(body).toContain('\n            "qty": 3\n')
+        expect(sentJson(calls).lines[0]).toEqual({ sku: 'A', qty: 3 })
+      })
+
+      it('deletes, adds and reorders table rows', async () => {
+        const { calls, wrapper } = await open({ body: order })
+
+        expect(wrapper.find('[data-testid="impex-json-lines-table"]').text()).toContain('options')
+
+        await click(wrapper, 'impex-json-lines-1-delete')
+        await click(wrapper, 'impex-json-lines-add')
+        await input(wrapper, 'impex-json-lines-2-sku', 'C')
+        await click(wrapper, 'impex-json-lines-2-up')
+        await click(wrapper, 'impex-replay-review')
+
+        // Row C shares no value with row A, so it reads as A removed and C added.
+        expect(changes(wrapper)).toEqual(['lines: row 1 removed', 'lines: row 1 added'])
+
+        await click(wrapper, 'impex-replay-send')
+
+        expect(sentJson(calls).lines).toEqual([
+          { sku: 'C', qty: 0, options: { gift: false } },
+          { sku: 'B', qty: 1, options: { gift: true } }
+        ])
+      })
+
+      it('opens a nested value in a table cell in its own editor', async () => {
+        const { calls, wrapper } = await open({ body: order })
+
+        await click(wrapper, 'impex-json-lines-2-options-open')
+
+        expect(wrapper.find('[data-testid="impex-json-lines-nested"]').text()).toContain('Row 2, options')
+
+        await click(wrapper, 'impex-json-lines-row-2-options.gift')
+        await click(wrapper, 'impex-replay-review')
+
+        expect(changes(wrapper)).toEqual(['lines row 2 options.gift: true → false'])
+
+        await click(wrapper, 'impex-replay-send')
+
+        expect(sentJson(calls).lines[1]!.options).toEqual({ gift: false })
+      })
+
+      it('switches to the raw text and back, staying raw with the error when the text no longer parses', async () => {
+        const { calls, wrapper } = await open({})
+
+        await input(wrapper, 'impex-json-qty', '5')
+        await click(wrapper, 'impex-editor-raw')
+
+        expect(wrapper.find('[data-testid="impex-editor-raw-warning"]').exists()).toBe(true)
+
+        const textarea = wrapper.find('[data-testid="impex-line-editor"] textarea')
+
+        expect((textarea.element as HTMLTextAreaElement).value).toBe('{\n  "sku": "ABC-1",\n  "qty": 5\n}')
+
+        await textarea.setValue('{\n  "sku": "ABC-2",\n  "qty": 5,\n}')
+        await click(wrapper, 'impex-editor-raw')
+
+        expect(wrapper.find('[data-testid="impex-body-editor"]').attributes('data-mode')).toBe('raw')
+        expect(wrapper.find('[data-testid="impex-editor-parse-error"]').exists()).toBe(true)
+
+        await wrapper.find('[data-testid="impex-line-editor"] textarea').setValue('{\n  "sku": "ABC-2",\n  "qty": 5\n}')
+        await click(wrapper, 'impex-editor-raw')
+
+        expect(wrapper.find('[data-testid="impex-body-editor"]').attributes('data-mode')).toBe('json')
+        expect((wrapper.find('[data-testid="impex-json-sku"]').element as HTMLInputElement).value).toBe('ABC-2')
+
+        await click(wrapper, 'impex-replay-review')
+        await click(wrapper, 'impex-replay-send')
+
+        expect(sent(calls)).toEqual({ body: '{\n  "sku": "ABC-2",\n  "qty": 5\n}' })
+      })
+
+      it('opens CSV as a grid and sends it with its delimiter, quoting and line endings', async () => {
+        const csv = 'sku,name,qty\r\nA,"Widget, large",2\r\nB,"Say ""hi""",1\r\n'
+        const { calls, wrapper } = await open({ body: csv, syntax: 'text', content_type: 'text/csv' })
+
+        expect(wrapper.find('[data-testid="impex-body-editor"]').attributes('data-mode')).toBe('csv')
+        expect((wrapper.find('[data-testid="impex-csv-1-2"]').element as HTMLInputElement).value).toBe('Widget, large')
+
+        await input(wrapper, 'impex-csv-1-3', '3')
+        await click(wrapper, 'impex-csv-2-delete')
+        await click(wrapper, 'impex-replay-review')
+
+        expect(changes(wrapper)).toEqual(['row 1 qty: 2 → 3', 'Row 2 removed'])
+        expect(wrapper.find('[data-testid="impex-replay-diff"]').exists()).toBe(false)
+
+        await click(wrapper, 'impex-replay-show-diff')
+
+        expect(wrapper.find('[data-testid="impex-replay-diff"]').exists()).toBe(true)
+
+        await click(wrapper, 'impex-replay-send')
+
+        expect(sent(calls)).toEqual({ body: 'sku,name,qty\r\nA,"Widget, large",3\r\n' })
+      })
+
+      it('opens XML, and JSON that does not parse, in the line editor', async () => {
+        const xml = await open({ body: '<order><sku>A</sku></order>', syntax: 'xml', content_type: 'application/xml' })
+
+        expect(xml.wrapper.find('[data-testid="impex-body-editor"]').attributes('data-mode')).toBe('raw')
+        expect(xml.wrapper.find('[data-testid="impex-editor-raw"]').exists()).toBe(false)
+        expect(xml.wrapper.find('[data-testid="impex-line-editor"]').exists()).toBe(true)
+
+        xml.wrapper.unmount()
+
+        const broken = await open({ body: '{"sku": "A",}' })
+
+        expect(broken.wrapper.find('[data-testid="impex-body-editor"]').attributes('data-mode')).toBe('raw')
+        expect(broken.wrapper.find('[data-testid="impex-line-editor"]').exists()).toBe(true)
+      })
     })
   })
 })

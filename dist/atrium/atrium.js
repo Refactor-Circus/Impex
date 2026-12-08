@@ -531,7 +531,56 @@ var se = /* @__PURE__ */ C({
 		yes: "Yes",
 		no: "No",
 		replays: "Replays",
-		edited: "Edited"
+		edited: "Edited",
+		changes_title: "What changes",
+		changes_unknown: "The edited text no longer reads as {format}, so only the raw diff can show what changed.",
+		show_raw_diff: "Show raw diff",
+		hide_raw_diff: "Hide raw diff"
+	},
+	editor: {
+		edit_raw: "Advanced: edit raw",
+		json_hint: "Edit the fields below. The body is sent in its original layout.",
+		csv_hint: "Edit the cells below. The delimiter, quoting and line endings are kept.",
+		raw_hint: "Editing the raw text.",
+		raw_warning: "Your changes in the form carry over as text. Switching back reads the text again, so it must still be valid.",
+		json_unparsed: "This text is not valid JSON, so it stays in the raw editor",
+		csv_unparsed: "This text cannot be read as CSV, so it stays in the raw editor",
+		not_json: "The text is not a single JSON value.",
+		not_csv: "It needs a header row and rows of the same number of columns.",
+		not_a_number: "Enter a number, such as 3 or 2.50.",
+		value: "Value",
+		empty_object: "No fields.",
+		empty_list: "No items.",
+		items: "{count} items",
+		fields: "{count} fields",
+		add_item: "Add item",
+		remove_item: "Remove item {number}",
+		move_item_up: "Move item {number} up",
+		move_item_down: "Move item {number} down",
+		row_actions: "Row",
+		column: "Column {number}",
+		cell: "Row {row}, {column}",
+		add_cell: "Add {column} to row {row}",
+		open_cell: "Edit {column} of row {row}",
+		nested_title: "Row {row}, {column}",
+		close: "Close",
+		add_row: "Add row",
+		delete_row: "Delete row {row}",
+		move_row_up: "Move row {row} up",
+		move_row_down: "Move row {row} down"
+	},
+	changes: {
+		body: "body",
+		value: "{path}: {before} → {after}",
+		changed: "{path} changed",
+		added: "{path} added",
+		removed: "{path} removed",
+		row_added: "{path}: row {row} added",
+		row_removed: "{path}: row {row} removed",
+		row_added_top: "Row {row} added",
+		row_removed_top: "Row {row} removed",
+		reordered: "{path}: rows reordered",
+		reordered_top: "Rows reordered"
 	}
 } }, X = [
 	{
@@ -557,7 +606,7 @@ var se = /* @__PURE__ */ C({
 	{
 		path: "/impex/messages/:message",
 		name: "impex-messages-message",
-		component: () => import("./chunks/_message_-DF6V86IE.js")
+		component: () => import("./chunks/_message_-gFY8e1xW.js")
 	},
 	{
 		path: "/impex/messages",

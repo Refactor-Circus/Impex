@@ -287,6 +287,45 @@ when it can be edited, otherwise `reason` is `not_kept`, `artifact_missing`,
 `binary` or `too_large`. A body over the editable limit can still be replayed
 unchanged.
 
+### Editing in Atrium
+
+The Atrium message page's Edit and retry picks an editor by the body:
+
+- **JSON** opens as a form. A string, number, boolean or null is a field of
+  its own type, and stays that type when saved (a number field must hold a
+  number; null is shown, not edited). A nested object is a labelled section
+  that folds away. An array of objects is a table: a column for every key any
+  row has, an editable cell per value, and buttons to delete a row, add one
+  (blank, with every column, each blank of the column's type) and move one up
+  or down. A cell holding an object or array is not flattened: its button
+  opens that value in its own editor below the table. Any other array is a
+  list to add to, remove from and reorder.
+- **CSV** (a `text/csv` content type, or a text body that reads as one: a
+  header row and rows of equal width, split by `,`, `;`, tab or `|`) opens as
+  a grid named by the header row, with cells to edit and rows to delete, add
+  and reorder.
+- **Anything else** (XML, EDI, text), and JSON or CSV that does not parse or
+  is too large for a form (over 5,000 values, or 20,000 cells), opens in the
+  line editor: line numbers, and lines to edit, insert, delete and move.
+
+The form and grid write the body back in its own layout: key order, pretty or
+compact with the original indent and line endings, a number's own text
+(`12.50` stays `12.50`) and a string's own escapes; for CSV the delimiter,
+which fields were quoted, the line endings and the final newline. An untouched
+body is sent byte for byte as it came. "Advanced: edit raw" switches a JSON or
+CSV body to the line editor, carrying the edits over as text; switching back
+reads the text again, and stays on the text, with the reason, when it no
+longer parses.
+
+Review lists what changed in plain words: `customer.email changed`,
+`lines: row 2 removed`, `lines row 1 qty: 2 → 3`, `lines: rows reordered`.
+Numbers, booleans and nulls show their old and new values; strings only say
+they changed, so a summary never repeats personal data. A row is matched by
+its content, so deleting row 2 reads as that rather than as every later row
+changing. The raw diff sits behind "Show raw diff". Sending posts the edited
+text to `POST impex/messages/{message}/replay`, which checks its syntax and
+size again.
+
 ## Retention
 
 ```php

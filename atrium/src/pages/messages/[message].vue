@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import ImpexFlash from '../../components/ImpexFlash.vue'
-import ImpexLineEditor from '../../components/ImpexLineEditor.vue'
+import ImpexBodyEditor from '../../components/editor/ImpexBodyEditor.vue'
 import ImpexState from '../../components/ImpexState.vue'
-import { checkSyntax, diffCounts, diffLines, toLines } from '../../components/lineEditor'
+import { structuredFormat } from '../../components/editor/bodyFormat'
+import { describeChange, summarise } from '../../components/editor/changeSummary'
+import { checkSyntax, diffCounts, diffLines, toLines } from '../../components/editor/lineEditor'
 import { formatDate, messagePath, runPath, useImpexAction, useImpexResource } from '../../components/shared'
 import type { AtriumDetailsItem } from '@refactor-circus/atrium'
 import type { components } from '../../../../client/src/schema'
@@ -12,9 +14,10 @@ import type { components } from '../../../../client/src/schema'
  * headers, its body preview, the run it belongs to, and its replays.
  *
  * Retry replays it unchanged (`impex.messages.replay`); Edit and retry loads
- * the full body (`impex.messages.body.show`) into a line editor, checks its
- * JSON or XML syntax, shows the edit as a diff against the original, and
- * replays it once confirmed. The original never changes: a replay is a new
+ * the full body (`impex.messages.body.show`) into the body editor (a form for
+ * JSON, a grid for CSV, the line editor for anything else or as "edit raw"),
+ * checks its JSON or XML syntax, lists what changed in plain words with the
+ * raw diff behind a disclosure, and replays it once confirmed. The original never changes: a replay is a new
  * message, linked both ways on this page. Who may replay is the API's to say
  * (D-031): a refusal shows the no-access notice.
  */
@@ -36,6 +39,7 @@ const action = useImpexAction()
 /** The editor: closed, editing, or reviewing the diff before sending. */
 const mode = ref<'closed' | 'editing' | 'reviewing'>('closed')
 const draft = ref('')
+const rawDiff = ref(false)
 
 const signature = computed(() => {
   const valid = message.data.value?.signature_valid
@@ -87,11 +91,20 @@ const check = computed(() => checkSyntax(draft.value, syntax.value))
 const diff = computed(() => diffLines(toLines(original.value), toLines(draft.value)))
 const counts = computed(() => diffCounts(diff.value))
 const changed = computed(() => draft.value !== original.value)
+/** Which editor the body opens in, decided once per body. */
+const format = computed(() => structuredFormat(original.value, syntax.value, body.data.value?.content_type ?? null))
+/** What changed, field by field or row by row; null when the draft no longer parses as its format. */
+const changes = computed(() => summarise(format.value, original.value, draft.value))
 const overLimit = computed(() => new TextEncoder().encode(draft.value).length > (body.data.value?.editable_max_bytes ?? Number.POSITIVE_INFINITY))
 
 /** Opens, closes or switches the editor. */
 function show(next: 'closed' | 'editing' | 'reviewing'): void {
+  rawDiff.value = false
   mode.value = next
+}
+
+function toggleRawDiff(): void {
+  rawDiff.value = !rawDiff.value
 }
 
 function edit(): void {
@@ -156,27 +169,51 @@ async function replay(edited?: string): Promise<void> {
             </template>
 
             <div class="space-y-3">
-              <ImpexLineEditor v-if="mode === 'editing'" v-model="draft" />
+              <ImpexBodyEditor v-show="mode === 'editing'" v-model="draft" :format="format" />
 
               <UAlert v-if="!check.valid" color="error" variant="subtle" icon="i-lucide-circle-alert" :title="t('impex.replay.syntax_invalid', { syntax: syntax.toUpperCase() })" :description="check.message" data-testid="impex-replay-syntax-error" />
               <UAlert v-if="overLimit" color="error" variant="subtle" icon="i-lucide-circle-alert" :description="t('impex.replay.too_large_edit', { max: body.data.value?.editable_max_bytes ?? 0 })" data-testid="impex-replay-over-limit" />
 
-              <div v-if="mode === 'reviewing'" class="space-y-2" data-testid="impex-replay-diff">
-                <p class="text-sm text-muted" data-testid="impex-replay-diff-summary">
-                  {{ changed ? t('impex.replay.diff_summary', { added: counts.added, removed: counts.removed }) : t('impex.replay.unchanged') }}
-                </p>
-                <div class="max-h-[32rem] overflow-auto rounded-md border border-default font-mono text-xs leading-5">
-                  <div
-                    v-for="(line, index) in diff"
-                    :key="index"
-                    class="flex whitespace-pre"
-                    :class="line.kind === 'added' ? 'bg-success/10 text-success' : line.kind === 'removed' ? 'bg-error/10 text-error' : ''"
-                    :data-kind="line.kind"
-                  >
-                    <span class="w-10 shrink-0 select-none px-1 text-right text-muted">{{ line.before ?? '' }}</span>
-                    <span class="w-10 shrink-0 select-none px-1 text-right text-muted">{{ line.after ?? '' }}</span>
-                    <span class="w-4 shrink-0 select-none">{{ line.kind === 'added' ? '+' : line.kind === 'removed' ? '-' : ' ' }}</span>
-                    <span>{{ line.text }}</span>
+              <div v-if="mode === 'reviewing'" class="space-y-3" data-testid="impex-replay-review-step">
+                <p v-if="!changed" class="text-sm text-muted" data-testid="impex-replay-unchanged">{{ t('impex.replay.unchanged') }}</p>
+                <template v-else-if="format !== 'lines'">
+                  <h3 class="text-sm font-medium">{{ t('impex.replay.changes_title') }}</h3>
+                  <ul v-if="changes" class="list-disc space-y-1 pl-5 text-sm" data-testid="impex-replay-changes">
+                    <li v-for="(change, index) in changes" :key="index">{{ describeChange(change, t) }}</li>
+                  </ul>
+                  <p v-else class="text-sm text-muted" data-testid="impex-replay-changes-unknown">{{ t('impex.replay.changes_unknown', { format: format.toUpperCase() }) }}</p>
+                </template>
+
+                <UButton
+                  v-if="changed && format !== 'lines'"
+                  size="xs"
+                  variant="link"
+                  :icon="rawDiff ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
+                  :aria-expanded="rawDiff"
+                  aria-controls="impex-replay-diff"
+                  data-testid="impex-replay-show-diff"
+                  @click="toggleRawDiff"
+                >
+                  {{ rawDiff ? t('impex.replay.hide_raw_diff') : t('impex.replay.show_raw_diff') }}
+                </UButton>
+
+                <div v-if="changed && (rawDiff || format === 'lines')" id="impex-replay-diff" class="space-y-2" data-testid="impex-replay-diff">
+                  <p class="text-sm text-muted" data-testid="impex-replay-diff-summary">
+                    {{ t('impex.replay.diff_summary', { added: counts.added, removed: counts.removed }) }}
+                  </p>
+                  <div class="max-h-[32rem] overflow-auto rounded-md border border-default font-mono text-xs leading-5">
+                    <div
+                      v-for="(line, index) in diff"
+                      :key="index"
+                      class="flex whitespace-pre"
+                      :class="line.kind === 'added' ? 'bg-success/10 text-success' : line.kind === 'removed' ? 'bg-error/10 text-error' : ''"
+                      :data-kind="line.kind"
+                    >
+                      <span class="w-10 shrink-0 select-none px-1 text-right text-muted">{{ line.before ?? '' }}</span>
+                      <span class="w-10 shrink-0 select-none px-1 text-right text-muted">{{ line.after ?? '' }}</span>
+                      <span class="w-4 shrink-0 select-none">{{ line.kind === 'added' ? '+' : line.kind === 'removed' ? '-' : ' ' }}</span>
+                      <span>{{ line.text }}</span>
+                    </div>
                   </div>
                 </div>
               </div>

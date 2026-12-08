@@ -31,6 +31,7 @@ declare module 'vue' {
     ULink: typeof import('@refactor-circus/atrium/ui')['ULink']
     USelect: typeof import('@refactor-circus/atrium/ui')['USelect']
     USkeleton: typeof import('@refactor-circus/atrium/ui')['USkeleton']
+    USwitch: typeof import('@refactor-circus/atrium/ui')['USwitch']
     UTable: typeof import('@refactor-circus/atrium/ui')['UTable']
     UTextarea: typeof import('@refactor-circus/atrium/ui')['UTextarea']
   }

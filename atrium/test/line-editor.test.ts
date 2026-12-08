@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkSyntax, deleteLine, diffCounts, diffLines, editLine, fromLines, insertLine, lineAt, moveLine, offsetOf, toLines } from '../src/components/lineEditor'
+import { checkSyntax, deleteLine, diffCounts, diffLines, editLine, fromLines, insertLine, lineAt, moveLine, offsetOf, toLines } from '../src/components/editor/lineEditor'
 
 /*
  * The message page's line editor as plain functions: lines in and out, the
