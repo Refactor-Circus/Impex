@@ -6,26 +6,55 @@
 
 Impex can replay a ledger message: unchanged, or with its body edited, through the path the original took, from the API, MCP and the Atrium message page. The ledger stays write-once: the original never changes, and the replay is a new message linked to it.
 
+Every channel now carries JSON only, whatever its transport, mail included: a mail channel sends a JSON payload that its mail handler builds the mail from.
+
+### Breaking
+
+- Inbound channels take JSON only. A request whose content type is not `application/json` or `application/*+json` is answered `415`, and a JSON content type whose body does not parse (an empty one included) `422`. Both are recorded in the ledger as failed (with the error, without the idempotency key) and start no flow. A signature is still checked first (`403`).
+- Outbound channels send JSON only, on every transport. `ChannelSender` (and so `Impex::send()`) throws `NonJsonPayloadException` for a payload that is not valid JSON, before anything leaves or is recorded; `Impex::send()` with a string sends it only when it is JSON. A payload without a `Content-Type` header is sent as `application/json`.
+- `OutboundMessage` loses `stream` and `mailable`, and `OutboundMessage::mail()` is removed. A stream cannot be checked as JSON before it leaves; send the JSON as `body`. A Mailable is no longer sent through a channel: see below.
+- Mail channels send a JSON payload, and the channel's mail handler builds the mail from it: a class implementing `Contracts\MailHandler` (`build(array $payload, ChannelConfig $channel): Mailable`), named in `options.handler`. Without one, `Mail\DefaultMailHandler` mails a subscription delivery as its digest (as before) and any other payload as its pretty-printed JSON with the channel's `subject`. The ledger records the JSON payload for a mail, not the MIME message; with `store_headers`, the mail's `to`, `subject` and `message-id` are kept as headers.
+- File channels write the JSON payload; name their `path` `.json` (the examples now do).
+- A ledger message whose body is not JSON (recorded before this release, or by the application's own `impex` mailer) cannot be replayed, edited or not: a `422`. Only a JSON body can be edited.
+- `MessageBodyResource` loses `syntax` and gains the reason `not_json`; `BodySyntax` is removed.
+
 ### Upgrading
 
 1. Run the new migration (`2026_12_08_000001_add_impex_message_replay_columns`, which adds `replayed_from_id`, `replayed_by_type`, `replayed_by_id` and `body_edited` to `impex_messages`). If you published the migrations, publish again (`php artisan vendor:publish --tag=impex-migrations`).
 2. Grant the new abilities. `admin` is granted `impex.messages.replay` by default; `impex.messages.replay-any` is granted to no role, since replaying a message that succeeded sends it a second time. With refactor-circus/guardian, run `php artisan guardian:sync-permissions` and grant them to existing roles by hand.
 3. A published `config/impex.php` needs nothing: replay reads `impex.messages.replay.enabled` (on) and `impex.messages.replay.editable_max_bytes` (1 MiB) with those defaults. Add the `replay` block under `messages` to change them.
-4. Nothing to rebuild: `dist/atrium/` ships rebuilt, and `@refactor-circus/impex-client` is `2.2.0` (`github:refactor-circus/impex#v2.2.0&path:/client`).
+4. Make every channel JSON. Ask upstreams that post to an inbound channel to send `application/json`. For outbound sends, pass an array or a JSON string to `Impex::send()`; replace a `stream` with a JSON `body`, and rename file channel paths to `.json`.
+5. Give each mail channel a handler. Where you sent `OutboundMessage::mail(new LowStockMail($sku))`, send `Impex::send('ops-mail', ['sku' => $sku])` and build the mail in a handler:
+
+   ```php
+   final class LowStockMailHandler implements \RefactorCircus\Impex\Domains\Channel\Contracts\MailHandler
+   {
+       public function build(array $payload, ChannelConfig $channel): Mailable
+       {
+           return new LowStockMail($payload['sku']);
+       }
+   }
+
+   'ops-mail' => ['direction' => 'outbound', 'transport' => 'mail', 'options' => ['to' => 'ops@example.com', 'handler' => LowStockMailHandler::class]],
+   ```
+
+   A subscription delivered by mail needs no handler: `DefaultMailHandler` sends its digest. Mail the application sends through the `impex` mailer (or `record_unwrapped`) is recorded as before, outside any channel's JSON rule.
+6. Nothing to rebuild: `dist/atrium/` ships rebuilt, and `@refactor-circus/impex-client` is `2.2.0` (`github:refactor-circus/impex#v2.2.0&path:/client`).
 
 ### Added
 
 - `POST impex/messages/{message}/replay` (`impex.messages.replay`) and `replay-message-tool`, sharing `ReplayMessageAction` and `ReplayMessageData` (`body`, optional: absent replays the original unchanged). Inbound, the body is recorded on its channel and handed to the channel's flow through the same `InboundProcessor` the channel endpoint uses (profile, flow, queue), starting a new run; outbound, it is sent again through `ChannelSender` and the channel's transport, to the endpoint the original went to, with the channel's headers, signing and endpoint guard. Answers `201` with the new message. `MessageReplayingActionEvent` and `MessageReplayedActionEvent`; the latter is `Auditable`: its entry is about the original and records the replay's id and a summary of the edit (lines added and removed, sizes, sha256s), never the body.
 - `GET impex/messages/{message}/body` (`impex.messages.body.show`) and `show-message-body-tool`, sharing `ShowMessageBodyAction`: the full body for an editor when it can be edited (`MessageBodyResource`: `available`, `editable`, `reason`, `body`, `content_type`, `editable_max_bytes`), otherwise why not (`not_kept`, `artifact_missing`, `binary`, `not_json`, `too_large`). Needs `view` on the message, as showing it does.
-- A replay is refused with a `422` when the body was not kept or its artifact is gone, when the channel is gone, disabled, faces the other way or (inbound) starts no flow, for an outbound mail channel, when a body is sent for a message whose body is not JSON (its kept content type does not say JSON and it does not parse) or is binary, when an edit is over the editable limit or is not valid JSON, and while replay is switched off. Only a JSON body can be edited; any other replays unchanged.
+- A replay is refused with a `422` when the body was not kept or its artifact is gone, when the channel is gone, disabled, faces the other way or (inbound) starts no flow, when the body is not JSON (edited or not), when a body is sent for a binary one, when an edit is over the editable limit or is not valid JSON, and while replay is switched off.
 - Abilities `impex.messages.replay` (a failed message: an error, an answer of 400 or more, a bad signature, or an inbound message whose run failed; `admin`) and `impex.messages.replay-any` (any message; no role), asked by `MessagePolicy::replay()`. `MessageModel::failed()` says which messages failed.
 - Config `impex.messages.replay.enabled` (`IMPEX_MESSAGE_REPLAY_ENABLED`, on) and `impex.messages.replay.editable_max_bytes` (`IMPEX_MESSAGE_REPLAY_EDITABLE_MAX_BYTES`, 1 MiB).
 - `MessageResource` carries `replayed_from_id`, `replayed_by_type`, `replayed_by_id` and `body_edited`, and `GET impex/messages` (and `list-messages-tool`) filters by `replayed_from`.
-- The Atrium message page offers Retry (unchanged) and, for a JSON body, Edit and retry. The body is edited only in a form, never as raw text: fields typed by their value and kept that type, nested objects as collapsible sections, arrays of objects as tables with rows to edit, add, delete and reorder and nested cells opened in their own editor, other arrays as lists. The form writes the body back in its own layout, byte for byte when untouched. Review lists the changes in plain words ("lines row 1 qty: 2 → 3"). A body that is not JSON, or too large for the form or the editable limit, says why and can still be retried unchanged. Both the original and its replays link to each other.
+- The Atrium message page offers Retry (unchanged) and, for a JSON body, Edit and retry. The body is edited only in a form, never as raw text: fields typed by their value and kept that type, nested objects as collapsible sections, arrays of objects as tables with rows to edit, add, delete and reorder and nested cells opened in their own editor, other arrays as lists. The form writes the body back in its own layout, byte for byte when untouched. Review lists the changes in plain words ("lines row 1 qty: 2 → 3"). A body too large for the form or the editable limit says why and can still be retried unchanged; one that is not JSON says why and offers neither, since channels carry JSON only. Both the original and its replays link to each other.
 
 ### Changed
 
-- `ReceiveMessageController` starts its channel's flow through `InboundProcessor`, which a replay shares. Behaviour is unchanged.
+- `ReceiveMessageController` starts its channel's flow through `InboundProcessor`, which a replay shares.
+- A mail message replays like any other outbound one: its (edited) JSON payload goes back through the channel's mail handler and is sent again.
 - The branch alias is `2.2.x-dev`; `openapi.json` is version `2.2.0`.
 
 ## [v2.1.0](https://github.com/Refactor-Circus/Impex/compare/v2.0.0...v2.1.0) - Unreleased

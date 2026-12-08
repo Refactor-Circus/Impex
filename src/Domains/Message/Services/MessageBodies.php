@@ -32,7 +32,7 @@ final class MessageBodies
             unavailable: $unavailable,
             binary: $message->body_encoding === 'base64',
             contentType: $contentType,
-            json: $content !== null && (str_contains(strtolower($contentType ?? ''), 'json') || json_validate($content)),
+            json: $content !== null && json_validate($content),
             bytes: $content === null ? $message->bytes : strlen($content),
             editableMaxBytes: $this->editableMaxBytes(),
         );

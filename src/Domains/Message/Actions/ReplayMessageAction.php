@@ -77,6 +77,14 @@ final class ReplayMessageAction
         $original = $this->original($message);
         $body = $data->body ?? $original->content ?? '';
 
+        // Channels carry JSON only, so a body from before that rule (a CSV
+        // drop, a MIME mail) has no way back out.
+        if (! $original->json) {
+            throw ValidationException::withMessages([
+                $data->body === null ? 'message' : 'body' => 'Channels carry JSON only, and this message\'s body is not JSON, so it cannot be replayed.',
+            ]);
+        }
+
         if ($data->body !== null) {
             $this->checkEdit($original, $data->body);
         }
@@ -112,12 +120,6 @@ final class ReplayMessageAction
             throw ValidationException::withMessages(['message' => sprintf('The channel [%s] starts no flow, so there is nothing to replay the message through.', $channel->name)]);
         }
 
-        // A mail is recorded as the MIME message it became, not the mailable
-        // that made it, so there is nothing to send again.
-        if ($message->direction === Direction::Outbound && $channel->transport === 'mail') {
-            throw ValidationException::withMessages(['message' => sprintf('The channel [%s] sends mail, which cannot be replayed from the ledger.', $channel->name)]);
-        }
-
         return $channel;
     }
 
@@ -136,19 +138,10 @@ final class ReplayMessageAction
     }
 
     /**
-     * Only a JSON body can be edited, and the edit must be JSON too, no
-     * larger than the editable limit. Any other body replays unchanged.
+     * An edit is valid JSON no larger than the editable limit.
      */
     private function checkEdit(MessageBody $original, string $body): void
     {
-        if ($original->binary) {
-            throw ValidationException::withMessages(['body' => 'A binary body cannot be edited; replay it unchanged.']);
-        }
-
-        if (! $original->json) {
-            throw ValidationException::withMessages(['body' => 'Only a JSON body can be edited; this message\'s body is not JSON, so replay it unchanged.']);
-        }
-
         if (strlen($body) > $original->editableMaxBytes) {
             throw ValidationException::withMessages(['body' => sprintf('The edited body is %d bytes, over the %d-byte limit for editing.', strlen($body), $original->editableMaxBytes)]);
         }
@@ -193,7 +186,7 @@ final class ReplayMessageAction
     {
         $receipt = $this->sender->send($channel, new OutboundMessage(
             body: $body,
-            headers: ['Content-Type' => $original->contentType ?? $this->contentType($original, $body)],
+            headers: $original->contentType === null ? [] : ['Content-Type' => $original->contentType],
             endpoint: $this->endpoint($message),
             method: $message->method,
             links: ['run_id' => $message->run_id, 'step_id' => $message->step_id],
@@ -221,7 +214,8 @@ final class ReplayMessageAction
 
     /**
      * Where the original went, as the channel's transport takes it: a URL,
-     * or for a file drop the path on its disk (recorded as `disk://path`).
+     * for a file drop the path on its disk (recorded as `disk://path`), for
+     * mail its recipients (recorded as `mailto:`).
      */
     private function endpoint(MessageModel $message): string
     {
@@ -229,18 +223,10 @@ final class ReplayMessageAction
             return substr($message->endpoint, strpos($message->endpoint, '://') + 3);
         }
 
-        return $message->endpoint;
-    }
+        if ($message->transport === 'mail') {
+            return substr($message->endpoint, strlen('mailto:'));
+        }
 
-    /**
-     * The content type to send a body the channel kept none for with.
-     */
-    private function contentType(MessageBody $original, string $body): string
-    {
-        return match (true) {
-            $original->json => 'application/json',
-            str_starts_with(ltrim($body), '<') => 'application/xml',
-            default => 'text/plain',
-        };
+        return $message->endpoint;
     }
 }

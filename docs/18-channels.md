@@ -5,6 +5,14 @@ application receives or sends goes through one, and every crossing is a row in
 the [ledger](07-ledger.md) under the channel's name. That is what makes Impex
 the application's I/O gateway rather than a log you remember to write to.
 
+**Every channel carries JSON only**, whatever its transport. An inbound
+request whose content type is not `application/json` (or `application/*+json`)
+is a `415`, and one whose body does not parse a `422`; an outbound payload
+that is not valid JSON throws `NonJsonPayloadException` before anything
+leaves. A mail channel is no exception: it sends a JSON payload, which its
+[mail handler](#mail-handlers) turns into the mail. There is no setting to turn
+this off.
+
 ## Where channels come from
 
 Two sources, one catalogue:
@@ -66,9 +74,17 @@ A stored channel keeps its inbound settings (`signature_header`,
 
 ## Inbound
 
-Unchanged in shape: see [The ledger](07-ledger.md#inbound-channels). An outbound
-or disabled channel answers `404` on the receive endpoint, saying no more about
-itself than a name nobody configured.
+See [The ledger](07-ledger.md#inbound-channels). An outbound or disabled
+channel answers `404` on the receive endpoint, saying no more about itself
+than a name nobody configured.
+
+A request is checked in this order, and recorded in the ledger whatever the
+answer: a bad signature is a `403`; a content type other than
+`application/json` or `application/*+json` (parameters such as `charset`
+allowed) is a `415`; a body that does not parse as JSON, an empty one
+included, is a `422`. A `415` or `422` is recorded as failed, with its error,
+starts no flow, and keeps no idempotency key, so the sender's corrected retry
+is not taken for a duplicate.
 
 Two validators ship. Both **fail closed**: a channel with no secret accepts
 nothing.
@@ -97,10 +113,10 @@ deliveries are refused.
 ```php
 use RefactorCircus\Impex\Domains\Channel\Data\OutboundMessage;
 
-$receipt = Impex::send('carrier-api', ['zip' => '90210']);            // an array is JSON
-$receipt = Impex::send('carrier-api', $rawXml);                        // a string as it is
-$receipt = Impex::send('ops-mail', OutboundMessage::mail(new LowStockMail($sku)));
-$receipt = Impex::send('partner-drop', new OutboundMessage(stream: $handle));
+$receipt = Impex::send('carrier-api', ['zip' => '90210']);            // an array is encoded
+$receipt = Impex::send('carrier-api', $json);                          // a string must be JSON
+$receipt = Impex::send('ops-mail', ['sku' => $sku, 'left' => 3]);      // built by the mail handler
+$receipt = Impex::send('partner-drop', new OutboundMessage(body: $json, id: 'catalogue'));
 ```
 
 `Impex::send()` resolves the channel, picks its transport, sends, and records
@@ -120,7 +136,8 @@ refused connection and a refused endpoint are all recorded and returned, so the
 caller decides what a failure means — a subscription delivery backs off, a flow
 action might throw to retry. What does throw is a channel that cannot send at
 all: an inbound one, a disabled one, an unknown transport, or a missing
-required option (`ChannelUnavailableException`, a `409` over HTTP).
+required option (`ChannelUnavailableException`, a `409` over HTTP), and a
+payload that is not valid JSON (`NonJsonPayloadException`).
 
 ### The message
 
@@ -130,19 +147,16 @@ serve several paths of the same upstream.
 
 | Field | Meaning |
 |---|---|
-| `body` | The encoded body, exactly as sent. |
-| `stream` | A resource, for a body too large to hold in memory. Recorded by size only. |
-| `headers` | Added to the channel's `options.headers`. |
+| `body` | The JSON payload, exactly as sent. Anything else is refused. |
+| `headers` | Added to the channel's `options.headers`. Without a `Content-Type`, `application/json` is sent. |
 | `endpoint` | A URL, a path on the disk, or mail recipients. |
 | `method` | HTTP method. |
-| `mailable` | A `Mailable`, for a mail channel. |
 | `id` | The message id; for HTTP it is the `webhook-id` the signer uses. |
 | `idempotencyKey` | |
 | `links` | `run_id`, `step_id`, `delivery_id`: what the ledger row is linked to. |
 
 `OutboundMessage::json($data, headers:, endpoint:, method:, id:, idempotencyKey:, links:)`
-encodes a JSON body and sets `Content-Type`. `OutboundMessage::mail($mailable, to:, id:, links:)`
-wraps a mailable. Pass `links: ['run_id' => $runId, 'step_id' => $stepId]` from
+encodes a JSON body and sets `Content-Type`. Pass `links: ['run_id' => $runId, 'step_id' => $stepId]` from
 an action so the row is traceable to the work that made it.
 
 ### Transports
@@ -150,8 +164,8 @@ an action so the row is traceable to the work that made it.
 | Transport | Options |
 |---|---|
 | `http` | `url`, `method` (`POST`), `headers`, `timeout`, `connect_timeout`, `gzip`, `signer`, `guard` |
-| `mail` | `mailer` (the default mailer when unset), `to` (recipients when the message names none), `subject` (for a plain body) |
-| `file` | `disk` (the default disk when unset), `path`, which may use `{id}`, `{date}` and `{time}` |
+| `mail` | `handler` (a `MailHandler`; `DefaultMailHandler` when unset), `mailer` (the default mailer when unset), `to` (recipients when the message names none), `subject` (for `DefaultMailHandler`) |
+| `file` | `disk` (the default disk when unset), `path`, which may use `{id}`, `{date}` and `{time}`; the file holds the JSON payload, so name it `.json` |
 
 ```php
 'channels' => [
@@ -165,22 +179,62 @@ an action so the row is traceable to the work that made it.
     'ops-mail' => [
         'direction' => 'outbound',
         'transport' => 'mail',
-        'options' => ['to' => 'ops@example.com', 'mailer' => 'ses'],
+        'options' => ['to' => 'ops@example.com', 'mailer' => 'ses', 'handler' => LowStockMailHandler::class],
     ],
     'partner-drop' => [
         'direction' => 'outbound',
         'transport' => 'file',
-        'options' => ['disk' => 'partner-sftp', 'path' => 'in/catalogue-{date}-{id}.csv'],
+        'options' => ['disk' => 'partner-sftp', 'path' => 'in/catalogue-{date}-{id}.json'],
     ],
 ],
 ```
 
 HTTP `timeout` and `connect_timeout` fall back to `impex.outbound.timeout` (10)
 and `impex.outbound.connect_timeout` (3). With `gzip` true a body is compressed
-and sent with `Content-Encoding: gzip`; a streamed body never is.
+and sent with `Content-Encoding: gzip`.
 
-A mail channel records the raw MIME message it sent. A file channel records the
-endpoint as `{disk}://{path}`.
+A file channel records the endpoint as `{disk}://{path}`.
+
+### Mail handlers
+
+A mail channel sends a JSON payload like any other channel, and its handler
+builds the mail from it: a class implementing `MailHandler`, named in the
+channel's `options.handler`. The ledger records the payload, not the MIME
+message, so a replay (edited or not) goes back through the handler and is
+sent again. With `store_headers`, the mail's `to`, `subject` and `message-id`
+are kept as headers; the recipients are in the endpoint (`mailto:`) as
+before.
+
+```php
+use Illuminate\Contracts\Mail\Mailable;
+use RefactorCircus\Impex\Domains\Channel\Contracts\MailHandler;
+use RefactorCircus\Impex\Domains\Channel\Data\ChannelConfig;
+
+final class LowStockMailHandler implements MailHandler
+{
+    public function build(array $payload, ChannelConfig $channel): Mailable
+    {
+        return new LowStockMail(sku: $payload['sku'], left: $payload['left']);
+    }
+}
+
+// config/impex.php
+'ops-mail' => [
+    'direction' => 'outbound',
+    'transport' => 'mail',
+    'options' => ['to' => 'ops@example.com', 'handler' => LowStockMailHandler::class],
+    'store_headers' => ['to', 'subject', 'message-id'],
+],
+
+Impex::send('ops-mail', ['sku' => 'ABC-1', 'left' => 3]);
+```
+
+A channel without a handler uses `DefaultMailHandler`: a subscription
+delivery (a payload with `stream` and `events`) becomes its digest mail, and
+anything else is mailed as the pretty-printed JSON with the channel's
+`subject` (its name when unset). A handler that is not a `MailHandler` is
+refused, recorded as a failed send, rather than resolved: a stored channel's
+options come from an API caller.
 
 ### Custom transports
 
@@ -270,8 +324,8 @@ on outside tests; a test suite talking to `Http::fake()` hosts turns it off.
 
 ## Mail
 
-The `mail` transport sends through Impex. To record **every** mail the
-application sends — Mailables, notifications, password resets — wrap the real
+The `mail` transport sends through Impex, from a JSON payload and its
+[mail handler](#mail-handlers). To record **every** mail the application sends — Mailables, notifications, password resets — wrap the real
 mailer in the `impex` mail transport and make it the default:
 
 ```php
@@ -295,6 +349,10 @@ If the mailer cannot be switched, `impex.mail.record_unwrapped` records mail
 from any other mailer through the `MessageSent` event instead. That sees only
 mail that was sent — a failed send never fires the event — which is why
 wrapping is the better choice.
+
+Mail recorded this way is the application's own, sent outside any channel, so
+it is recorded as the MIME message it became, not as JSON, and cannot be
+replayed.
 
 ## Managing stored channels
 

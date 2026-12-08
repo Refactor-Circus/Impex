@@ -4,34 +4,41 @@ declare(strict_types=1);
 
 namespace RefactorCircus\Impex\Domains\Channel\Transports;
 
+use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Mail\Factory as Mail;
-use Illuminate\Contracts\Mail\Mailer;
 use Illuminate\Mail\Mailable;
-use Illuminate\Mail\Message;
 use Illuminate\Mail\SentMessage;
+use RefactorCircus\Impex\Domains\Channel\Contracts\MailHandler;
 use RefactorCircus\Impex\Domains\Channel\Contracts\Transport;
 use RefactorCircus\Impex\Domains\Channel\Data\ChannelConfig;
 use RefactorCircus\Impex\Domains\Channel\Data\OutboundMessage;
 use RefactorCircus\Impex\Domains\Channel\Data\Receipt;
 use RefactorCircus\Impex\Domains\Channel\Exceptions\ChannelUnavailableException;
+use RefactorCircus\Impex\Domains\Channel\Mail\DefaultMailHandler;
 use RefactorCircus\Impex\Domains\Channel\Mail\RecordingMailTransport;
 use RefactorCircus\Impex\Domains\Message\Enums\Direction;
 use RefactorCircus\Impex\Domains\Message\Services\MessageRecorder;
+use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 use Throwable;
 
 /**
- * Sends mail through one of the application's mailers.
+ * Sends mail through one of the application's mailers, built from the
+ * message's JSON payload by the channel's mail handler.
  *
- * Options: `mailer` (the default mailer when unset) and `to`, the recipients
- * when a message names none. A message carries a Mailable, or a plain body
- * sent as text.
+ * Options: `handler`, a MailHandler class (DefaultMailHandler when unset),
+ * `mailer` (the default mailer when unset), `to`, the recipients when a
+ * message names none, and `subject`, which DefaultMailHandler uses. The
+ * ledger records the JSON payload, not the MIME message, so a replay goes
+ * back through the handler; the mail's To, Subject and Message-ID are kept
+ * as headers when the channel's `store_headers` asks for them.
  */
 final class MailTransport implements Transport
 {
     public function __construct(
         private readonly Mail $mail,
         private readonly MessageRecorder $recorder,
+        private readonly Container $container,
     ) {}
 
     public function send(ChannelConfig $channel, OutboundMessage $message): Receipt
@@ -41,19 +48,25 @@ final class MailTransport implements Transport
         $startedAt = microtime(true);
         $sent = null;
         $error = null;
+        $headers = ['content-type' => 'application/json'];
 
         try {
-            if ($message->mailable instanceof Mailable) {
+            $mailable = $this->handler($channel)->build($message->payload(), $channel);
+
+            if ($to === [] && ! ($mailable instanceof Mailable && $mailable->to !== [])) {
+                throw ChannelUnavailableException::missingOption($channel->name, 'to');
+            }
+
+            if ($mailable instanceof Mailable) {
                 // Marked so a mailer wrapped in the recording transport does
                 // not record the same mail a second time.
-                $message->mailable->withSymfonyMessage(function (Email $email) use ($channel): void {
+                $mailable->withSymfonyMessage(function (Email $email) use ($channel): void {
                     $email->getHeaders()->addTextHeader(RecordingMailTransport::HEADER, $channel->name);
                 });
             }
 
-            $sent = $message->mailable !== null
-                ? $mailer->to($to)->send($message->mailable)
-                : $this->raw($mailer, $channel, $message, $to);
+            $sent = $to === [] ? $mailer->send($mailable) : $mailer->to($to)->send($mailable);
+            $headers = [...$headers, ...$this->mailHeaders($sent)];
         } catch (Throwable $e) {
             $error = ['message' => $e->getMessage(), 'class' => $e::class];
         }
@@ -63,7 +76,8 @@ final class MailTransport implements Transport
             channel: $channel->name,
             transport: 'mail',
             endpoint: 'mailto:'.implode(',', $to),
-            body: $sent instanceof SentMessage ? $sent->toString() : $message->body,
+            body: $message->body,
+            headers: $this->recorder->filterHeaders($headers, $channel->storeHeaders),
             runId: $message->link('run_id'),
             stepId: $message->link('step_id'),
             durationMs: (int) round((microtime(true) - $startedAt) * 1000),
@@ -80,18 +94,44 @@ final class MailTransport implements Transport
     }
 
     /**
-     * @param  array<int, string>  $to
+     * The channel's mail handler: `options.handler` when it names a
+     * MailHandler, DefaultMailHandler when unset. Any other class is refused
+     * rather than resolved, since a stored channel's options come from an
+     * API caller.
      */
-    private function raw(Mailer $mailer, ChannelConfig $channel, OutboundMessage $message, array $to): ?SentMessage
+    private function handler(ChannelConfig $channel): MailHandler
     {
-        $subject = is_string($channel->option('subject')) ? $channel->option('subject') : $channel->name;
+        $class = $channel->option('handler');
 
-        $sent = $mailer->raw((string) $message->body, function (Message $mail) use ($to, $subject, $channel): void {
-            $mail->to($to)->subject($subject);
-            $mail->getSymfonyMessage()->getHeaders()->addTextHeader(RecordingMailTransport::HEADER, $channel->name);
-        });
+        if ($class === null || $class === '') {
+            return $this->container->make(DefaultMailHandler::class);
+        }
 
-        return $sent instanceof SentMessage ? $sent : null;
+        if (! is_string($class) || ! is_a($class, MailHandler::class, true)) {
+            throw ChannelUnavailableException::invalidMailHandler($channel->name);
+        }
+
+        return $this->container->make($class);
+    }
+
+    /**
+     * The sent mail's To, Subject and Message-ID, for `store_headers`.
+     *
+     * @return array<string, string>
+     */
+    private function mailHeaders(?SentMessage $sent): array
+    {
+        $original = $sent?->getOriginalMessage();
+
+        if ($sent === null || ! $original instanceof Email) {
+            return [];
+        }
+
+        return array_filter([
+            'to' => implode(', ', array_map(fn (Address $address): string => $address->getAddress(), $original->getTo())),
+            'subject' => (string) $original->getSubject(),
+            'message-id' => $sent->getMessageId(),
+        ], fn (string $value): bool => $value !== '');
     }
 
     /**
@@ -102,13 +142,10 @@ final class MailTransport implements Transport
         $to = $message->endpoint ?? $channel->option('to');
 
         $recipients = is_array($to) ? $to : array_map('trim', explode(',', (string) $to));
-        $recipients = array_values(array_filter($recipients, fn (mixed $address): bool => is_string($address) && $address !== ''));
-
-        if ($recipients === [] && $message->mailable === null) {
-            throw ChannelUnavailableException::missingOption($channel->name, 'to');
-        }
 
         /** @var array<int, string> $recipients */
+        $recipients = array_values(array_filter($recipients, fn (mixed $address): bool => is_string($address) && $address !== ''));
+
         return $recipients;
     }
 }

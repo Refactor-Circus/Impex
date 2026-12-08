@@ -478,10 +478,13 @@ return [
     | a subscriber's webhook endpoint, say — through the API, MCP or the
     | dashboard; a stored channel of the same name wins over one here.
     |
-    | Inbound: validates a signature, applies a profile, records the request
-    | and starts the flow bound to it. Outbound: `transport` is http, mail,
-    | file, or one registered with Impex::transports()->extend(), and
-    | `options` configure it. `body_policy` is which bodies the ledger keeps
+    | Every channel carries JSON only. Inbound: validates a signature, refuses
+    | a non-JSON content type (415) or a body that does not parse (422),
+    | applies a profile, records the request and starts the flow bound to it.
+    | Outbound: `transport` is http, mail, file, or one registered with
+    | Impex::transports()->extend(), and `options` configure it; a payload
+    | that is not JSON is refused before it leaves. A mail channel's
+    | `options.handler` (a MailHandler) builds the mail from the payload. `body_policy` is which bodies the ledger keeps
     | (all, failures, none); sizes and hashes are always kept.
     |
     */
@@ -503,7 +506,7 @@ return [
         // 'ops-mail' => [
         //     'direction' => 'outbound',
         //     'transport' => 'mail',
-        //     'options' => ['to' => 'ops@example.com'],
+        //     'options' => ['to' => 'ops@example.com', 'handler' => \App\Mail\OpsMailHandler::class],
         // ],
     ],
 

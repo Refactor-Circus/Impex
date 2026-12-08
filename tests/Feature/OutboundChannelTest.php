@@ -2,15 +2,18 @@
 
 declare(strict_types=1);
 
+use Illuminate\Contracts\Mail\Mailable as MailableContract;
 use Illuminate\Http\Client\Request;
 use Illuminate\Mail\Mailable;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use RefactorCircus\Impex\Domains\Channel\Contracts\MailHandler;
 use RefactorCircus\Impex\Domains\Channel\Data\ChannelConfig;
 use RefactorCircus\Impex\Domains\Channel\Data\OutboundMessage;
 use RefactorCircus\Impex\Domains\Channel\Exceptions\ChannelUnavailableException;
+use RefactorCircus\Impex\Domains\Channel\Exceptions\NonJsonPayloadException;
 use RefactorCircus\Impex\Domains\Channel\Models\ChannelModel;
 use RefactorCircus\Impex\Domains\Channel\Support\StandardWebhooksSigner;
 use RefactorCircus\Impex\Domains\Message\Enums\Direction;
@@ -44,7 +47,8 @@ beforeEach(function (): void {
         'ops-mail' => [
             'direction' => 'outbound',
             'transport' => 'mail',
-            'options' => ['mailer' => 'array', 'to' => 'ops@example.test'],
+            'options' => ['mailer' => 'array', 'to' => 'ops@example.test', 'handler' => OrderShippedHandler::class],
+            'store_headers' => ['to', 'subject', 'content-type'],
         ],
         'supplier-feed' => ['direction' => 'inbound', 'signing_secret' => 'shhh'],
     ]);
@@ -52,9 +56,19 @@ beforeEach(function (): void {
 
 final class OrderShippedMail extends Mailable
 {
+    public function __construct(public readonly string $order = '') {}
+
     public function build(): self
     {
-        return $this->subject('Order shipped')->html('<p>On its way</p>');
+        return $this->subject('Order shipped')->html('<p>'.e($this->order).' is on its way</p>');
+    }
+}
+
+final class OrderShippedHandler implements MailHandler
+{
+    public function build(array $payload, ChannelConfig $channel): MailableContract
+    {
+        return new OrderShippedMail(is_string($payload['order'] ?? null) ? $payload['order'] : '');
     }
 }
 
@@ -169,20 +183,69 @@ it('writes to a disk through a file channel', function (): void {
     expect(MessageModel::query()->findOrFail($receipt->messageId)->endpoint)->toBe('drops://out/feed-1.json');
 });
 
-it('sends a mailable through a mail channel and records it once', function (): void {
+it('builds a mail channel\'s mail from its JSON payload through the handler, recording the payload once', function (): void {
     config()->set('mail.mailers.impex', ['transport' => 'impex', 'mailer' => 'array']);
     config()->set('impex.channels.ops-mail.options.mailer', 'impex');
 
-    $receipt = app(Impex::class)->send('ops-mail', OutboundMessage::mail(new OrderShippedMail));
+    $receipt = app(Impex::class)->send('ops-mail', ['order' => 'SO-1']);
 
     $message = MessageModel::query()->findOrFail($receipt->messageId);
 
     expect($receipt->successful)->toBeTrue()
         ->and($message->transport)->toBe('mail')
         ->and($message->endpoint)->toBe('mailto:ops@example.test')
-        ->and(app(Impex::class)->body($message))->toContain('Order shipped')
+        ->and(app(Impex::class)->body($message))->toBe('{"order":"SO-1"}')
+        ->and($message->headers)->toBe(['content-type' => 'application/json', 'to' => 'ops@example.test', 'subject' => 'Order shipped'])
         // Sent through the recording mailer too, yet recorded only once.
         ->and(MessageModel::query()->count())->toBe(1);
+
+    $sent = app('mail.manager')->mailer('array')->getSymfonyTransport()->messages()->last()->getOriginalMessage();
+
+    expect($sent->getHtmlBody())->toContain('SO-1 is on its way');
+});
+
+it('mails the JSON itself, or a subscription\'s digest, when a mail channel names no handler', function (): void {
+    config()->set('impex.channels.ops-mail.options', ['mailer' => 'array', 'to' => 'ops@example.test', 'subject' => 'Stock']);
+
+    app(Impex::class)->send('ops-mail', ['sku' => 'ABC-1']);
+    app(Impex::class)->send('ops-mail', ['type' => 'events', 'stream' => 'fixture.orders', 'events' => [['subject' => 'SO-1', 'type' => 'order.placed']]]);
+
+    $messages = app('mail.manager')->mailer('array')->getSymfonyTransport()->messages();
+
+    expect($messages[0]->getOriginalMessage()->getSubject())->toBe('Stock')
+        ->and($messages[0]->getOriginalMessage()->getHtmlBody())->toContain('&quot;sku&quot;: &quot;ABC-1&quot;')
+        ->and($messages[1]->getOriginalMessage()->getSubject())->toBe('1 change(s) in fixture.orders');
+});
+
+it('refuses a mail handler that is not a MailHandler, recording the failure', function (): void {
+    config()->set('impex.channels.ops-mail.options.handler', Impex::class);
+
+    $receipt = app(Impex::class)->send('ops-mail', ['order' => 'SO-1']);
+
+    expect($receipt->successful)->toBeFalse()
+        ->and($receipt->error['message'] ?? null)->toContain('not a');
+});
+
+it('refuses a payload that is not JSON on every transport, before anything leaves', function (string $channel): void {
+    Http::fake();
+    Storage::fake('drops');
+
+    expect(fn () => app(Impex::class)->send($channel, "sku,qty\nA,1"))->toThrow(NonJsonPayloadException::class, 'JSON only')
+        ->and(fn () => app(Impex::class)->send($channel, new OutboundMessage(body: null)))->toThrow(NonJsonPayloadException::class);
+
+    Http::assertNothingSent();
+    expect(MessageModel::query()->count())->toBe(0)
+        ->and(app('mail.manager')->mailer('array')->getSymfonyTransport()->messages())->toHaveCount(0);
+})->with(['vendor-hook', 'drop', 'ops-mail']);
+
+it('sends a payload without a content type as application/json', function (): void {
+    Http::fake(['vendor.test/*' => Http::response(['ok' => true])]);
+
+    app(Impex::class)->send('vendor-hook', new OutboundMessage(body: '{"sku":"ABC-1"}'));
+    app(Impex::class)->send('vendor-hook', new OutboundMessage(body: '{"sku":"ABC-2"}', headers: ['content-type' => 'application/vnd.vendor+json']));
+
+    Http::assertSent(fn (Request $request): bool => $request->hasHeader('Content-Type', 'application/json') && $request['sku'] === 'ABC-1');
+    Http::assertSent(fn (Request $request): bool => $request->hasHeader('Content-Type', 'application/vnd.vendor+json'));
 });
 
 it('records every mail sent through the impex mailer, failures included', function (): void {

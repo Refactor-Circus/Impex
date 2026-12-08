@@ -32,7 +32,7 @@ final readonly class MessageBody
         public ?string $unavailable,
         public bool $binary,
         public ?string $contentType,
-        /** Whether the body is JSON: its kept content type says so, or it parses as JSON. */
+        /** Whether the body parses as JSON, as everything a channel carries must. */
         public bool $json,
         public int $bytes,
         public int $editableMaxBytes,
@@ -45,8 +45,7 @@ final readonly class MessageBody
 
     /**
      * Whether an editor may load and change it: kept, text, JSON, and no
-     * larger than `impex.messages.replay.editable_max_bytes`. Any other body
-     * can only be replayed unchanged.
+     * larger than `impex.messages.replay.editable_max_bytes`.
      */
     public function editable(): bool
     {

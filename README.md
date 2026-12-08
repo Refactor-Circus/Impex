@@ -358,12 +358,22 @@ Outbound, through a transport — `http`, `mail`, `file`, or one you register:
 ```
 
 ```php
-$receipt = Impex::send('carrier-api', ['zip' => '90210']);   // JSON
-$receipt = Impex::send('ops-mail', OutboundMessage::mail(new LowStockMail($sku)));
-$receipt = Impex::send('partner-sftp', new OutboundMessage(stream: $handle));
+$receipt = Impex::send('carrier-api', ['zip' => '90210']);   // an array is encoded
+$receipt = Impex::send('ops-mail', ['sku' => $sku]);          // the channel's mail handler builds the mail
+$receipt = Impex::send('partner-sftp', new OutboundMessage(body: $json, id: 'catalogue'));
 
 $receipt->successful; // a 500 or a timeout is a failed receipt, not an exception
 ```
+
+Every channel carries JSON only, whatever its transport. Inbound, a request
+whose content type is not `application/json` (or `application/*+json`) is a
+`415` and a body that does not parse a `422`, both recorded as failed and
+starting no flow. Outbound, a payload that is not valid JSON throws
+`NonJsonPayloadException` before anything leaves, and one without a content
+type is sent as `application/json`. A mail channel sends a JSON payload too:
+its `options.handler`, a `MailHandler`, builds the Mailable from it
+(`DefaultMailHandler` when unset), and the ledger records the payload, so a
+mail can be replayed. See [Channels](docs/18-channels.md#mail-handlers).
 
 An HTTP send through a channel with a secret is signed (Standard Webhooks by
 default: `webhook-id`, `webhook-timestamp`, `webhook-signature`, under every

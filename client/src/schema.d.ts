@@ -1303,6 +1303,30 @@ export interface operations {
                 };
             };
             404: components["responses"]["ModelNotFoundException"];
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        message: "This channel accepts JSON only. Send the payload with Content-Type: application/json.";
+                        message_id: unknown;
+                    };
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        message: "The payload is not valid JSON.";
+                        message_id: unknown;
+                    };
+                };
+            };
             503: {
                 headers: {
                     "Retry-After"?: "300";

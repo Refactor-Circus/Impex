@@ -136,7 +136,7 @@ A failed crossing can be replayed, unchanged or with an edited body
 inbound through its channel's flow (a new run), outbound through its
 channel's transport. The original never changes; the replay is a new message
 whose `replayed_from_id` names it. Only a JSON body can be edited, and the
-edit must be valid JSON; any other body replays unchanged. Only a kept body
+edit must be valid JSON; a body that is not JSON cannot be replayed at all. Only a kept body
 can be replayed, so a
 channel whose failures you may want to replay keeps them (`body_policy`
 `all` or `failures`).
@@ -301,10 +301,18 @@ Impex is the application's one way in and out. Send everything outbound
 through a channel so it is recorded:
 
 ```php
-Impex::send('carrier-api', ['zip' => '90210']);                 // http, JSON
-Impex::send('ops-mail', OutboundMessage::mail(new LowStock($sku))); // mail
-Impex::send('partner-sftp', new OutboundMessage(stream: $handle));  // file
+Impex::send('carrier-api', ['zip' => '90210']);                 // http
+Impex::send('ops-mail', ['sku' => $sku]);                         // mail, built by the channel's handler
+Impex::send('partner-sftp', new OutboundMessage(body: $json));    // file (.json)
 ```
+
+Every channel carries JSON only. Inbound, a non-JSON content type is a `415`
+and a body that does not parse a `422`; outbound, a payload that is not valid
+JSON throws `NonJsonPayloadException` before it leaves. A mail channel names a
+`MailHandler` in `options.handler` (`build(array $payload, ChannelConfig $channel): Mailable`),
+which builds the mail from the payload; the ledger records the payload, so a
+mail replays through the handler. Never send CSV, XML or a Mailable through
+a channel.
 
 Channels live in `impex.channels` or `impex_channels` (runtime, via the
 `/impex/channels` API or MCP). Outbound HTTP through a channel with a secret is

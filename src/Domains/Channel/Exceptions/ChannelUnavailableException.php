@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RefactorCircus\Impex\Domains\Channel\Exceptions;
 
+use RefactorCircus\Impex\Domains\Channel\Contracts\MailHandler;
 use RefactorCircus\Impex\Exceptions\ImpexException;
 
 final class ChannelUnavailableException extends ImpexException
@@ -30,6 +31,11 @@ final class ChannelUnavailableException extends ImpexException
             $name,
             $transport,
         ));
+    }
+
+    public static function invalidMailHandler(string $name): self
+    {
+        return new self(sprintf('The channel [%s] names a mail handler that is not a %s.', $name, MailHandler::class));
     }
 
     public static function notStored(string $name): self

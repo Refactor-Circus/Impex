@@ -55,7 +55,12 @@ beforeEach(function (): void {
         'drop' => [
             'direction' => 'outbound',
             'transport' => 'file',
-            'options' => ['disk' => 'drops', 'path' => 'out/{id}.xml'],
+            'options' => ['disk' => 'drops', 'path' => 'out/{id}.json'],
+        ],
+        'ops-mail' => [
+            'direction' => 'outbound',
+            'transport' => 'mail',
+            'options' => ['mailer' => 'array', 'to' => 'ops@example.test', 'subject' => 'Stock'],
         ],
     ]);
 });
@@ -204,14 +209,31 @@ it('replays an outbound file drop to the same path on its disk', function (): vo
     Storage::fake('drops');
     signInToApi();
 
-    $original = app(Impex::class)->record(channel: 'drop', endpoint: 'drops://out/one.xml', body: '<order id="1"/>', transport: 'file');
+    $original = app(Impex::class)->record(channel: 'drop', endpoint: 'drops://out/one.json', body: '{"order":1}', transport: 'file');
     MessageModel::query()->whereKey($original->id)->update(['error' => json_encode(['message' => 'The disk refused the write.'])]);
-    Storage::disk('drops')->delete('out/one.xml');
 
-    $this->postJson(route('impex.messages.replay', $original))->assertCreated();
+    $this->postJson(route('impex.messages.replay', $original), ['body' => '{"order":2}'])->assertCreated();
 
-    Storage::disk('drops')->assertExists('out/one.xml');
-    expect(Storage::disk('drops')->get('out/one.xml'))->toBe('<order id="1"/>');
+    Storage::disk('drops')->assertExists('out/one.json');
+    expect(Storage::disk('drops')->get('out/one.json'))->toBe('{"order":2}');
+});
+
+it('replays a mail with an edited payload, built again by the channel\'s handler', function (): void {
+    signInToApi();
+
+    $receipt = app(Impex::class)->send('ops-mail', ['sku' => 'ABC-1']);
+    MessageModel::query()->whereKey($receipt->messageId)->update(['error' => json_encode(['message' => 'SMTP said no.'])]);
+
+    $response = $this->postJson(route('impex.messages.replay', $receipt->messageId), ['body' => '{"sku":"ABC-2"}'])->assertCreated();
+
+    $replay = MessageModel::query()->findOrFail($response->json('data.id'));
+    $sent = app('mail.manager')->mailer('array')->getSymfonyTransport()->messages()->last()->getOriginalMessage();
+
+    expect(app(Impex::class)->body($replay))->toBe('{"sku":"ABC-2"}')
+        ->and($replay->endpoint)->toBe('mailto:ops@example.test')
+        ->and($replay->body_edited)->toBeTrue()
+        ->and($sent->getHtmlBody())->toContain('ABC-2')
+        ->and($sent->getTo()[0]->getAddress())->toBe('ops@example.test');
 });
 
 it('answers the new message over MCP, sharing the action', function (): void {
@@ -269,7 +291,7 @@ it('refuses an edit that is not valid JSON', function (): void {
     Http::assertSentCount(1);
 });
 
-it('refuses to edit a body that is not JSON, while replaying it unchanged', function (): void {
+it('refuses to replay a body from before channels were JSON-only, edited or not', function (): void {
     Storage::fake('drops');
     signInToApi();
     $original = app(Impex::class)->record(channel: 'drop', endpoint: 'drops://out/one.xml', body: '<order id="1"/>', transport: 'file');
@@ -277,7 +299,11 @@ it('refuses to edit a body that is not JSON, while replaying it unchanged', func
 
     $this->postJson(route('impex.messages.replay', $original), ['body' => '{"order":2}'])
         ->assertUnprocessable()
-        ->assertJsonValidationErrors(['body' => 'Only a JSON body can be edited']);
+        ->assertJsonValidationErrors(['body' => 'Channels carry JSON only']);
+
+    $this->postJson(route('impex.messages.replay', $original))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['message' => 'Channels carry JSON only']);
 
     $this->getJson(route('impex.messages.body.show', $original))
         ->assertOk()
@@ -286,19 +312,7 @@ it('refuses to edit a body that is not JSON, while replaying it unchanged', func
         ->assertJsonPath('data.reason', 'not_json')
         ->assertJsonPath('data.body', null);
 
-    $this->postJson(route('impex.messages.replay', $original))->assertCreated();
-});
-
-it('takes a body as JSON when it parses as JSON, whatever its kept content type', function (): void {
-    Storage::fake('drops');
-    signInToApi();
-    $original = app(Impex::class)->record(channel: 'drop', endpoint: 'drops://out/one.json', body: '{"order":1}', transport: 'file');
-    MessageModel::query()->whereKey($original->id)->update(['status_code' => 500]);
-
-    $this->getJson(route('impex.messages.body.show', $original))->assertJsonPath('data.editable', true);
-    $this->postJson(route('impex.messages.replay', $original), ['body' => '{"order":2}'])->assertCreated();
-
-    expect(Storage::disk('drops')->get('out/one.json'))->toBe('{"order":2}');
+    expect(MessageModel::query()->count())->toBe(1);
 });
 
 it('refuses an edit over the editable size limit', function (): void {

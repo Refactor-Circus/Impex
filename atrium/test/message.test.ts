@@ -269,17 +269,13 @@ describe('impex.message', () => {
         expect(wrapper.find('[data-testid="impex-replay-review"]').attributes('disabled')).toBeDefined()
       })
 
-      it('offers no editing for a body that is not JSON, but still retries it unchanged', async () => {
-        const calls = mockPackageApi('impex', routes({ 'GET /messages/{message}/body': { data: { ...messageBody, editable: false, reason: 'not_json', body: null, content_type: 'application/xml' } } }))
+      it('offers neither editing nor retrying for a body that is not JSON', async () => {
+        mockPackageApi('impex', routes({ 'GET /messages/{message}/body': { data: { ...messageBody, editable: false, reason: 'not_json', body: null, content_type: 'application/xml' } } }))
         const wrapper = await mountImpexPage(MessagePage, '/impex/messages/msg-1')
 
         expect(wrapper.find('[data-testid="impex-message-edit"]').exists()).toBe(false)
-        expect(wrapper.find('[data-testid="impex-message-not-editable"]').text()).toContain('Only a JSON body can be edited')
-
-        await wrapper.find('[data-testid="impex-message-retry"]').trigger('click')
-        await settle()
-
-        expect(sent(calls)).toEqual({})
+        expect(wrapper.find('[data-testid="impex-message-retry"]').exists()).toBe(false)
+        expect(wrapper.find('[data-testid="impex-message-not-editable"]').text()).toContain('channels carry JSON only')
       })
 
       it('offers no editing for a JSON body too large for the form', async () => {

@@ -16,7 +16,8 @@ import type { components } from '../../../../client/src/schema'
  * Retry replays it unchanged (`impex.messages.replay`); Edit and retry loads
  * the full body (`impex.messages.body.show`) into a form (only a JSON body
  * can be edited, and never as raw text), lists what changed in plain words,
- * and replays it once confirmed. The original never changes: a replay is a new
+ * and replays it once confirmed. A body that is not JSON is offered neither:
+ * channels carry JSON only. The original never changes: a replay is a new
  * message, linked both ways on this page. Who may replay is the API's to say
  * (D-031): a refusal shows the no-access notice.
  */
@@ -73,6 +74,9 @@ const details = computed<AtriumDetailsItem[]>(() => {
 const original = computed(() => body.data.value?.body ?? '')
 /** The body as the form reads it, when the API says it can be edited. */
 const form = computed(() => body.data.value?.editable ? formBody(original.value) : null)
+
+/** Whether the body can be sent again: kept, and JSON, as every channel carries. */
+const retryable = computed(() => body.data.value?.available === true && body.data.value.reason !== 'not_json' && body.data.value.reason !== 'binary')
 
 /** Why the body cannot be edited, as the API or the form says, in words. */
 const notEditable = computed(() => {
@@ -140,7 +144,7 @@ async function replay(edited?: string): Promise<void> {
             <template #meta>
               <p class="font-mono">{{ message.data.value.method }} {{ message.data.value.endpoint }}</p>
             </template>
-            <template v-if="body.data.value?.available">
+            <template v-if="retryable">
               <UButton variant="outline" icon="i-lucide-rotate-cw" :loading="action.busy.value" data-testid="impex-message-retry" @click="replay()">
                 {{ t('impex.replay.retry') }}
               </UButton>

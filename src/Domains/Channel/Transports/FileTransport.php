@@ -40,9 +40,7 @@ final class FileTransport implements Transport
 
         try {
             $storage = $this->filesystem->disk($disk);
-            $written = $message->stream !== null
-                ? $storage->writeStream($path, $message->stream)
-                : $storage->put($path, (string) $message->body);
+            $written = $storage->put($path, (string) $message->body);
 
             if ($written === false) {
                 $error = ['message' => sprintf('The disk refused the write to [%s].', $path)];
@@ -56,7 +54,7 @@ final class FileTransport implements Transport
             channel: $channel->name,
             transport: 'file',
             endpoint: sprintf('%s://%s', $disk ?? 'default', $path),
-            body: $message->stream === null ? $message->body : null,
+            body: $message->body,
             runId: $message->link('run_id'),
             stepId: $message->link('step_id'),
             durationMs: (int) round((microtime(true) - $startedAt) * 1000),

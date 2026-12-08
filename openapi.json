@@ -434,6 +434,48 @@
                             }
                         }
                     },
+                    "422": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "const": "The payload is not valid JSON."
+                                        },
+                                        "message_id": {}
+                                    },
+                                    "required": [
+                                        "message",
+                                        "message_id"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "const": "This channel accepts JSON only. Send the payload with Content-Type: application/json."
+                                        },
+                                        "message_id": {}
+                                    },
+                                    "required": [
+                                        "message",
+                                        "message_id"
+                                    ]
+                                }
+                            }
+                        }
+                    },
                     "403": {
                         "description": "",
                         "content": {

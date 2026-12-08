@@ -272,7 +272,7 @@ The full body is never in a listing; read it with `Impex::body()`.
 
 The full body, for an editor. `body` is set only when it can be edited;
 otherwise `reason` says why: `not_kept` (the channel's body policy),
-`artifact_missing`, `binary` or `too_large` (over `editable_max_bytes`).
+`artifact_missing`, `binary`, `not_json` (only a JSON body can be edited) or `too_large` (over `editable_max_bytes`).
 
 ```json
 {
@@ -381,7 +381,12 @@ The response is the only one that carries a secret:
 ### `POST impex/channels/{channel}` — receiving
 
 The inbound endpoint, on `channel_middleware`. A configured channel with a
-`path` is also served there. See [The ledger](07-ledger.md#inbound-channels).
+`path` is also served there. It takes JSON only: `202` accepted, `403` a bad
+signature, `415` a content type other than `application/json` or
+`application/*+json`, `422` a body that does not parse, `503` its flow paused.
+Every answer but `404` records the request. See
+[The ledger](07-ledger.md#inbound-channels) and
+[Channels](18-channels.md#inbound).
 
 ## Streams
 

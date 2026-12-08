@@ -18,14 +18,24 @@ use RefactorCircus\Impex\Domains\Run\Models\RunModel;
  * Receives inbound traffic on a named channel.
  *
  * The request is recorded in the ledger before anything else happens — an
- * invalid signature or a request the profile rejects is still evidence of what
- * an upstream sent, and that is exactly what the ledger is for.
+ * invalid signature, a payload that is not JSON or a request the profile
+ * rejects is still evidence of what an upstream sent, and that is exactly
+ * what the ledger is for.
+ *
+ * Channels take JSON only: a content type other than application/json or
+ * application/*+json is a 415, and a JSON content type whose body does not
+ * parse (an empty one included) a 422. Both are recorded as failed and start
+ * no flow.
  *
  * The response is immediate: the flow is queued, never run inline, so the
  * sender is not held past API Gateway's timeout.
  */
 final class ReceiveMessageController
 {
+    private const string UNSUPPORTED_TYPE = 'This channel accepts JSON only. Send the payload with Content-Type: application/json.';
+
+    private const string INVALID_JSON = 'The payload is not valid JSON.';
+
     public function __invoke(
         Request $request,
         string $channel,
@@ -46,6 +56,8 @@ final class ReceiveMessageController
             ? $validator->isValid($request, $config)
             : false;
 
+        $refusal = $valid ? self::refusal($request) : null;
+
         $message = $recorder->record(
             direction: Direction::Inbound,
             channel: $config->name,
@@ -55,11 +67,26 @@ final class ReceiveMessageController
             method: $request->method(),
             headers: $recorder->filterHeaders($request->headers->all(), $config->storeHeaders),
             signatureValid: $valid,
-            idempotencyKey: $this->idempotencyKey($request, $config->idempotencyHeader),
+            error: match ($refusal) {
+                415 => ['message' => self::UNSUPPORTED_TYPE],
+                422 => ['message' => self::INVALID_JSON],
+                default => null,
+            },
+            // A refused request is not a delivery: its key must not make the
+            // sender's corrected retry look like a duplicate.
+            idempotencyKey: $refusal === null ? $this->idempotencyKey($request, $config->idempotencyHeader) : null,
         );
 
         if (! $valid) {
             return new JsonResponse(['message' => 'Invalid signature.'], 403);
+        }
+
+        if ($refusal === 415) {
+            return new JsonResponse(['message' => self::UNSUPPORTED_TYPE, 'message_id' => $message->getKey()], 415);
+        }
+
+        if ($refusal === 422) {
+            return new JsonResponse(['message' => self::INVALID_JSON, 'message_id' => $message->getKey()], 422);
         }
 
         if (! $processor->shouldProcess($config, $request)) {
@@ -87,6 +114,26 @@ final class ReceiveMessageController
             'message_id' => $message->getKey(),
             'run_id' => $run->getKey(),
         ], 202);
+    }
+
+    /**
+     * The status a request is refused with for its payload: 415 for a
+     * content type that is not JSON, 422 for a body that does not parse, or
+     * null when it is JSON.
+     */
+    private static function refusal(Request $request): ?int
+    {
+        $type = strtolower(trim(explode(';', (string) $request->headers->get('Content-Type', ''))[0]));
+
+        if ($type !== 'application/json' && preg_match('#^application/[a-z0-9.+-]+\+json$#', $type) !== 1) {
+            return 415;
+        }
+
+        if (! json_validate($request->getContent())) {
+            return 422;
+        }
+
+        return null;
     }
 
     private function idempotencyKey(Request $request, ?string $header): ?string

@@ -508,9 +508,9 @@ var se = /* @__PURE__ */ C({
 		reasons: {
 			not_kept: "This message's body was not kept (the channel's body policy), so it cannot be retried.",
 			artifact_missing: "The artifact that held this message's body is gone, so it cannot be retried.",
-			binary: "This body is binary, so it cannot be edited. You can still retry it unchanged.",
+			binary: "This body is binary, not JSON, and channels carry JSON only, so it cannot be retried.",
 			too_large: "This body is over the limit for editing. You can still retry it unchanged.",
-			not_json: "Only a JSON body can be edited. You can still retry this one unchanged.",
+			not_json: "This body is not JSON, and channels carry JSON only, so it cannot be retried.",
 			too_complex: "This body has more fields than the editor can show. You can still retry it unchanged."
 		},
 		review: "Review changes",
@@ -587,7 +587,7 @@ var se = /* @__PURE__ */ C({
 	{
 		path: "/impex/messages/:message",
 		name: "impex-messages-message",
-		component: () => import("./chunks/_message_-BgpC4sm2.js")
+		component: () => import("./chunks/_message_-BixxEtwS.js")
 	},
 	{
 		path: "/impex/messages",

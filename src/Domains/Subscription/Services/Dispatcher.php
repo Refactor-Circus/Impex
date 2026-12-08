@@ -21,7 +21,6 @@ use RefactorCircus\Impex\Domains\Subscription\Enums\DeliveryStatus;
 use RefactorCircus\Impex\Domains\Subscription\Enums\SubscriptionStatus;
 use RefactorCircus\Impex\Domains\Subscription\Events\SubscriptionDisabled;
 use RefactorCircus\Impex\Domains\Subscription\Exceptions\SubscriptionException;
-use RefactorCircus\Impex\Domains\Subscription\Mail\SubscriptionDigestMail;
 use RefactorCircus\Impex\Domains\Subscription\Models\DeliveryModel;
 use RefactorCircus\Impex\Domains\Subscription\Models\SubscriptionModel;
 use RefactorCircus\Impex\Domains\Subscription\Support\Backoff;
@@ -111,14 +110,8 @@ final class Dispatcher
         $channel = $this->channel($subscription);
         $links = ['delivery_id' => $deliveryId];
 
-        /** @var list<array<string, mixed>> $entries */
-        $entries = $envelope['events'] ?? [];
-
-        $message = $channel->transport === 'mail'
-            ? OutboundMessage::mail(new SubscriptionDigestMail($subscription->stream, $entries), id: $id, links: $links)
-            : OutboundMessage::json($envelope, id: $id, links: $links);
-
-        return $this->sender->send($channel, $message);
+        // A mail channel's handler builds the digest from the same envelope.
+        return $this->sender->send($channel, OutboundMessage::json($envelope, id: $id, links: $links));
     }
 
     private function drain(string $subscriptionId, int $budget): int

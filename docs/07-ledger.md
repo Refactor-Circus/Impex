@@ -275,11 +275,10 @@ A replay is refused with a `422` when:
 - the body was not kept (the channel's body policy) or the artifact that held
   it is gone;
 - the channel is no longer configured, faces the other way, is disabled, or
-  (inbound) starts no flow; an outbound mail channel cannot be replayed, since
-  the ledger holds the MIME message, not the mailable;
-- a body is sent to edit a message whose body is not JSON (its kept content
-  type does not say JSON and it does not parse as JSON), or binary: only a
-  JSON body can be edited, and anything else replays unchanged;
+  (inbound) starts no flow;
+- the body is not JSON, edited or not: channels carry JSON only, so a body
+  recorded before v2.2.0 (a CSV drop, a MIME mail) or by the application's
+  own mailer has no way back out (a binary body is not JSON either);
 - the edited body is over `impex.messages.replay.editable_max_bytes` (1 MiB by
   default) or is not valid JSON;
 - `impex.messages.replay.enabled` is off.
@@ -292,9 +291,9 @@ unchanged.
 ### Editing in Atrium
 
 The Atrium message page's Edit and retry edits a JSON body in a form; there is
-no raw text to edit. A body that is not JSON, or one with more than 5,000
-values, is not offered for editing (the page says why) and can still be
-retried unchanged.
+no raw text to edit. A body with more than 5,000 values is not offered for
+editing (the page says why) and can still be retried unchanged; a body that is
+not JSON is offered neither, since channels carry JSON only.
 
 - A string, number, boolean or null is a field of its own type, and stays
   that type when saved (a number field must hold a number; null is shown, not

@@ -4,22 +4,21 @@ declare(strict_types=1);
 
 namespace RefactorCircus\Impex\Domains\Channel\Data;
 
-use Illuminate\Contracts\Mail\Mailable;
 use JsonException;
 
 /**
- * One thing to send through an outbound channel.
+ * One thing to send through an outbound channel: a JSON payload.
  *
- * The channel supplies where and how; the message supplies what. Anything set
- * here wins over the channel's options, so one channel can serve calls to
- * several paths of the same upstream.
+ * Every channel carries JSON only, whatever its transport; ChannelSender
+ * refuses anything else before it leaves. The channel supplies where and how;
+ * the message supplies what. Anything set here wins over the channel's
+ * options, so one channel can serve calls to several paths of the same
+ * upstream.
  */
 final readonly class OutboundMessage
 {
     /**
-     * @param  string|null  $body  The encoded body, exactly as it is sent.
-     * @param  resource|null  $stream  A body too large to hold in memory, such
-     *                                 as a feed file. Recorded by size only.
+     * @param  string|null  $body  The JSON payload, exactly as it is sent.
      * @param  array<string, string>  $headers
      * @param  string|null  $endpoint  A URL, a path on the channel's disk, or
      *                                 the recipients of a mail channel.
@@ -27,11 +26,9 @@ final readonly class OutboundMessage
      */
     public function __construct(
         public ?string $body = null,
-        public mixed $stream = null,
         public array $headers = [],
         public ?string $endpoint = null,
         public ?string $method = null,
-        public ?Mailable $mailable = null,
         public ?string $id = null,
         public ?string $idempotencyKey = null,
         public array $links = [],
@@ -67,13 +64,38 @@ final readonly class OutboundMessage
     }
 
     /**
-     * A mailable, sent through a mail channel.
-     *
-     * @param  array{run_id?: string|null, step_id?: string|null, delivery_id?: string|null}  $links
+     * The same message with a content type: application/json, unless it
+     * already names one (in any case).
      */
-    public static function mail(Mailable $mailable, ?string $to = null, ?string $id = null, array $links = []): self
+    public function withJsonContentType(): self
     {
-        return new self(endpoint: $to, mailable: $mailable, id: $id, links: $links);
+        foreach (array_keys($this->headers) as $name) {
+            if (strtolower($name) === 'content-type') {
+                return $this;
+            }
+        }
+
+        return new self(
+            body: $this->body,
+            headers: ['Content-Type' => 'application/json', ...$this->headers],
+            endpoint: $this->endpoint,
+            method: $this->method,
+            id: $this->id,
+            idempotencyKey: $this->idempotencyKey,
+            links: $this->links,
+        );
+    }
+
+    /**
+     * The payload, decoded: the array a mail handler builds from.
+     *
+     * @return array<int|string, mixed>
+     */
+    public function payload(): array
+    {
+        $payload = json_decode((string) $this->body, true);
+
+        return is_array($payload) ? $payload : ['value' => $payload];
     }
 
     public function link(string $key): ?string
