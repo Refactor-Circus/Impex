@@ -73,8 +73,25 @@ export const message = {
   signature_valid: null,
   duration_ms: 42,
   error: null,
+  replayed_from_id: null,
+  replayed_by_type: null,
+  replayed_by_id: null,
+  body_edited: false,
   occurred_at: '2026-11-20T10:00:02Z'
 } satisfies PackageBody<'impex', 'GET /messages'>['data'][number]
+
+/** A message's full body as `impex.messages.body.show` answers it, for the editor. */
+export const messageBody = {
+  id: 'msg-1',
+  available: true,
+  editable: true,
+  reason: null,
+  body: '{\n  "sku": "ABC-1",\n  "qty": 1\n}',
+  bytes: 30,
+  content_type: 'application/json',
+  syntax: 'json',
+  editable_max_bytes: 1048576
+} satisfies Schemas['MessageBodyResource']
 
 export const flow = { slug: 'orders.sync', class: 'App\\Flows\\SyncOrders', enabled: true, schedule: null } satisfies PackageBody<'impex', 'GET /flows'>['data'][number]
 

@@ -498,6 +498,40 @@ var se = /* @__PURE__ */ C({
 		deliveries: "Deliveries",
 		no_deliveries: "No deliveries yet.",
 		events: "Events"
+	},
+	replay: {
+		retry: "Retry",
+		edit: "Edit and retry",
+		edit_title: "Edit the body, then retry",
+		editor: "Message body",
+		line_numbers: "Line numbers",
+		line_of: "Line {line} of {count}",
+		insert_line: "Insert line below",
+		delete_line: "Delete line",
+		move_up: "Move up",
+		move_down: "Move down",
+		syntax_valid: "Valid {syntax}",
+		syntax_invalid: "Invalid {syntax}",
+		too_large: "This body is {bytes} bytes, over the {max}-byte limit for editing. You can still retry it unchanged.",
+		too_large_edit: "The edited body is over the {max}-byte limit for editing.",
+		reasons: {
+			not_kept: "This message's body was not kept (the channel's body policy), so it cannot be retried.",
+			artifact_missing: "The artifact that held this message's body is gone, so it cannot be retried.",
+			binary: "This body is binary, so it cannot be edited. You can still retry it unchanged.",
+			too_large: "This body is over the limit for editing. You can still retry it unchanged."
+		},
+		review: "Review changes",
+		back: "Back to editing",
+		send: "Send",
+		unchanged: "No changes: the original body will be sent as it is.",
+		diff_summary: "{added} lines added, {removed} lines removed.",
+		done: "Retried as message {id}.",
+		replay_of: "Replay of",
+		body_edited: "Body edited",
+		yes: "Yes",
+		no: "No",
+		replays: "Replays",
+		edited: "Edited"
 	}
 } }, X = [
 	{
@@ -523,7 +557,7 @@ var se = /* @__PURE__ */ C({
 	{
 		path: "/impex/messages/:message",
 		name: "impex-messages-message",
-		component: () => import("./chunks/_message_-CdjSe0s0.js")
+		component: () => import("./chunks/_message_-DF6V86IE.js")
 	},
 	{
 		path: "/impex/messages",
