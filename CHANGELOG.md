@@ -2,7 +2,7 @@
 
 ## [Unreleased](https://github.com/Refactor-Circus/Impex/compare/v2.1.0...main)
 
-## [v2.1.0](https://github.com/Refactor-Circus/Impex/compare/v2.0.0...v2.1.0) - Unreleased
+## [v2.1.0](https://github.com/Refactor-Circus/Impex/compare/v2.0.0...v2.1.0) - 2026-12-09
 
 Impex moves to Atrium 2.1, released with the rest of the suite. Atrium 2.1's front end is Nuxt 4 with shared API `2.0`, and its API signs in with Passport, so Impex's Atrium module is rebuilt against the 2.1 SDK and Impex's operator API now signs in with Passport by default too.
 
