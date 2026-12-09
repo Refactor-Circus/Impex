@@ -175,6 +175,8 @@ policy is registered.
 | `DELETE runs/{run}/owners/{owner}` | `detach-run-owner-tool` | `delete` on the owner record |
 | `GET messages` | `list-messages-tool` | `viewAny` on `MessageModel` |
 | `GET messages/{message}` | `show-message-tool` | `view` on the message |
+| `GET messages/{message}/body` | `show-message-body-tool` | `view` on the message |
+| `POST messages/{message}/replay` | `replay-message-tool` | `replay` on the message: `impex.messages.replay` for a failed one, `impex.messages.replay-any` for any. Ownership of its run does not allow it |
 | `GET channels` | `list-channels-tool` | `viewAny` on `ChannelModel`; lists every channel with `impex.channels.view`, otherwise the user's own |
 | `GET channels/{name}` | `show-channel-tool` | `view` on a stored channel; `viewConfigured` on `ChannelModel` (`impex.channels.view`) for a configured one |
 | `POST channels` | `create-channel-tool` | `create` on `ChannelModel`; the user owns the new channel |

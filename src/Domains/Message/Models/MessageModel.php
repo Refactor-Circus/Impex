@@ -14,6 +14,7 @@ use Illuminate\Support\Carbon;
 use RefactorCircus\Impex\Database\Factories\MessageFactory;
 use RefactorCircus\Impex\Domains\Artifact\Models\ArtifactModel;
 use RefactorCircus\Impex\Domains\Message\Enums\Direction;
+use RefactorCircus\Impex\Domains\Run\Enums\RunStatus;
 use RefactorCircus\Impex\Domains\Run\Models\RunModel;
 use RefactorCircus\Impex\Support\Tables;
 use RefactorCircus\Keystone\Models\Concerns\DispatchesModelEvents;
@@ -40,6 +41,10 @@ use RefactorCircus\Keystone\Models\Concerns\DispatchesModelEvents;
  * @property int|null $duration_ms
  * @property array<string, mixed>|null $error
  * @property string|null $idempotency_key
+ * @property string|null $replayed_from_id
+ * @property string|null $replayed_by_type
+ * @property string|null $replayed_by_id
+ * @property bool $body_edited
  * @property Carbon $occurred_at
  */
 final class MessageModel extends Model
@@ -89,6 +94,10 @@ final class MessageModel extends Model
         'duration_ms',
         'error',
         'idempotency_key',
+        'replayed_from_id',
+        'replayed_by_type',
+        'replayed_by_id',
+        'body_edited',
         'occurred_at',
     ];
 
@@ -106,6 +115,30 @@ final class MessageModel extends Model
     public function bodyArtifact(): BelongsTo
     {
         return $this->belongsTo(ArtifactModel::class, 'body_artifact_id');
+    }
+
+    /**
+     * The message this one replays, when it is a replay.
+     *
+     * @return BelongsTo<MessageModel, $this>
+     */
+    public function replayedFrom(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'replayed_from_id');
+    }
+
+    /**
+     * Whether the crossing failed: an error, an answer of 400 or more, a
+     * signature that did not check out, or, for inbound traffic, a run that
+     * failed. A failed message is the one an operator replays.
+     */
+    public function failed(): bool
+    {
+        if ($this->error !== null || ($this->status_code !== null && $this->status_code >= 400) || $this->signature_valid === false) {
+            return true;
+        }
+
+        return $this->direction === Direction::Inbound && $this->run?->status === RunStatus::Failed;
     }
 
     /**
@@ -132,6 +165,7 @@ final class MessageModel extends Model
             'status_code' => 'integer',
             'duration_ms' => 'integer',
             'signature_valid' => 'boolean',
+            'body_edited' => 'boolean',
             'occurred_at' => 'datetime',
         ];
     }

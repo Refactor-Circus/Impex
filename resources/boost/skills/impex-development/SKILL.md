@@ -130,6 +130,17 @@ calls, `Impex::http($channel, $runId, $stepId)`) so every call lands in the
 ledger with the run and step that made it. Name only the headers worth storing —
 `store_headers` exists because webhook headers routinely carry credentials.
 
+A failed crossing can be replayed, unchanged or with an edited body
+(`POST impex/messages/{message}/replay`, `replay-message-tool`, or
+`app(ReplayMessageAction::class)->execute($message, new ReplayMessageData(body: $edited), $user)`):
+inbound through its channel's flow (a new run), outbound through its
+channel's transport. The original never changes; the replay is a new message
+whose `replayed_from_id` names it. Only a JSON body can be edited, and the
+edit must be valid JSON; a body that is not JSON cannot be replayed at all. Only a kept body
+can be replayed, so a
+channel whose failures you may want to replay keeps them (`body_policy`
+`all` or `failures`).
+
 ### 7. Trigger it
 
 ```php
@@ -161,12 +172,13 @@ and check every call against the model policies in `impex.policies` (a run's
 owners may do anything; steps, owners, signals and messages follow the run).
 Everyone else needs an `impex.*` ability (`ImpexAbilities`, defined in
 Keystone's `Abilities`: `impex.runs.view|start|signal|cancel|retry|share`,
-`impex.batches.view`, `impex.messages.view`, `impex.artifacts.view`,
+`impex.batches.view`, `impex.messages.view|replay|replay-any`, `impex.artifacts.view`,
 `impex.flows.view`, `impex.channels.view|create|update|delete`,
 `impex.streams.view`, `impex.subscribers.view|create|update|delete`,
 `impex.subscriptions.view|create|update|delete|export`, `impex.deliveries.view`,
 `impex.settings.view`, `impex.audit.view`), which allows it on every record and
-lists every record. Grant them through Guardian (`guardian:sync-permissions`)
+lists every record (`impex.messages.replay` only failed messages;
+`impex.messages.replay-any`, which no role holds by default, any). Grant them through Guardian (`guardian:sync-permissions`)
 or, without a role store, the Gate; in tests use Keystone's
 `FakePermissions::install()->grant($user, 'impex.runs.view')`.
 Replace a policy by pointing its model at your own class there. Inbound channel
@@ -289,15 +301,29 @@ Impex is the application's one way in and out. Send everything outbound
 through a channel so it is recorded:
 
 ```php
-Impex::send('carrier-api', ['zip' => '90210']);                 // http, JSON
-Impex::send('ops-mail', OutboundMessage::mail(new LowStock($sku))); // mail
-Impex::send('partner-sftp', new OutboundMessage(stream: $handle));  // file
+Impex::send('carrier-api', ['zip' => '90210']);                 // http
+Impex::send('ops-mail', ['sku' => $sku]);                         // mail, built by the channel's handler
+Impex::send('partner-sftp', new OutboundMessage(body: $json));    // file (.json)
 ```
+
+Every channel carries JSON only. Inbound, a content type other than JSON or
+`application/x-ndjson` is a `415` and a body that does not parse a `422`;
+outbound, a payload that is not valid JSON throws `NonJsonPayloadException`
+before it leaves. A large payload goes as
+`new OutboundMessage(stream: $handle, headers: ['Content-Type' => 'application/x-ndjson'])`
+(or a streamed JSON document): it is checked as it is written, and the first
+invalid byte fails the send with its offset. A mail channel names a
+`MailHandler` in `options.handler` (`build(array $payload, ChannelConfig $channel): Mailable`),
+which builds the mail from the payload; the ledger records the payload, so a
+mail replays through the handler. Never send CSV, XML or a Mailable through
+a channel.
 
 Channels live in `impex.channels` or `impex_channels` (runtime, via the
 `/impex/channels` API or MCP). Outbound HTTP through a channel with a secret is
-signed (Standard Webhooks). Wrap the default mailer in the `impex` mail
-transport to record every mail.
+signed (Standard Webhooks). Only mail sent through a mail channel is
+recorded; the application's own mail is not. `Impex::http()` and
+`Impex::record()` record traffic as it went over the wire, in any format: they
+are not channel sends, so the JSON-only rule does not apply to them.
 
 Impex has no dependency on any domain package; any app can use all of it. To
 push an app's own data to subscribers, write a stream (extend `AbstractStream`;

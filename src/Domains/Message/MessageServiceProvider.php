@@ -6,6 +6,8 @@ namespace RefactorCircus\Impex\Domains\Message;
 
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Support\Facades\Route;
+use RefactorCircus\Impex\Domains\Message\Services\InboundProcessor;
+use RefactorCircus\Impex\Domains\Message\Services\MessageBodies;
 use RefactorCircus\Impex\Domains\Message\Services\MessageRecorder;
 use RefactorCircus\Impex\Domains\Message\Services\OutboundRecorder;
 use RefactorCircus\Keystone\Support\ServiceProvider;
@@ -17,6 +19,10 @@ class MessageServiceProvider extends ServiceProvider
         $this->app->singleton(MessageRecorder::class);
 
         $this->app->singleton(OutboundRecorder::class);
+
+        $this->app->singleton(MessageBodies::class);
+
+        $this->app->singleton(InboundProcessor::class);
     }
 
     public function boot(): void

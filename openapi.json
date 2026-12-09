@@ -434,6 +434,48 @@
                             }
                         }
                     },
+                    "422": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "const": "The payload is not valid JSON."
+                                        },
+                                        "message_id": {}
+                                    },
+                                    "required": [
+                                        "message",
+                                        "message_id"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "message": {
+                                            "type": "string",
+                                            "const": "This channel accepts JSON only. Send the payload with Content-Type: application/json (or application/x-ndjson)."
+                                        },
+                                        "message_id": {}
+                                    },
+                                    "required": [
+                                        "message",
+                                        "message_id"
+                                    ]
+                                }
+                            }
+                        }
+                    },
                     "403": {
                         "description": "",
                         "content": {
@@ -802,6 +844,14 @@
                         }
                     },
                     {
+                        "name": "replayed_from",
+                        "in": "query",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 26
+                        }
+                    },
+                    {
                         "name": "per_page",
                         "in": "query",
                         "schema": {
@@ -932,6 +982,31 @@
                                                             "null"
                                                         ]
                                                     },
+                                                    "replayed_from_id": {
+                                                        "description": "The message this one replays, when it is a replay.",
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "replayed_by_type": {
+                                                        "description": "The morph type of who replayed it.",
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "replayed_by_id": {
+                                                        "description": "The id of who replayed it.",
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "body_edited": {
+                                                        "description": "Whether a replay's body was edited from its original's.",
+                                                        "type": "boolean"
+                                                    },
                                                     "occurred_at": {
                                                         "type": "string"
                                                     }
@@ -957,6 +1032,10 @@
                                                     "signature_valid",
                                                     "duration_ms",
                                                     "error",
+                                                    "replayed_from_id",
+                                                    "replayed_by_type",
+                                                    "replayed_by_id",
+                                                    "body_edited",
                                                     "occurred_at"
                                                 ]
                                             },
@@ -1029,6 +1108,178 @@
                 ],
                 "responses": {
                     "200": {
+                        "description": "`MessageResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/MessageResource"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                }
+            }
+        },
+        "/messages/{message}/body": {
+            "get": {
+                "operationId": "impex.messages.body.show",
+                "tags": [
+                    "Message"
+                ],
+                "parameters": [
+                    {
+                        "name": "message",
+                        "in": "path",
+                        "required": true,
+                        "description": "The message ID",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "`MessageBodyResource`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "id": {
+                                                    "description": "The message id.",
+                                                    "type": "string"
+                                                },
+                                                "available": {
+                                                    "description": "Whether the ledger still has the body, so the message can be replayed.",
+                                                    "type": "boolean"
+                                                },
+                                                "editable": {
+                                                    "description": "Whether the body can be edited before a replay.",
+                                                    "type": "boolean"
+                                                },
+                                                "reason": {
+                                                    "description": "Why the body cannot be edited: not_kept (the channel's body policy), artifact_missing (pruned), binary, not_json (it cannot be replayed either: channels carry JSON only), ndjson (one JSON value per line: it replays unchanged, but cannot be edited), or too_large (over editable_max_bytes). Null when it can; a body that cannot be edited can still be replayed unchanged.",
+                                                    "enum": [
+                                                        "not_kept",
+                                                        "artifact_missing",
+                                                        "binary",
+                                                        "not_json",
+                                                        "ndjson",
+                                                        "too_large",
+                                                        null
+                                                    ],
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "body": {
+                                                    "description": "The body exactly as it crossed, when it can be edited.",
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "bytes": {
+                                                    "type": "integer"
+                                                },
+                                                "content_type": {
+                                                    "description": "The content type among the headers the channel kept.",
+                                                    "type": [
+                                                        "string",
+                                                        "null"
+                                                    ]
+                                                },
+                                                "editable_max_bytes": {
+                                                    "description": "The largest body that can be edited (impex.messages.replay.editable_max_bytes).",
+                                                    "type": "integer"
+                                                }
+                                            },
+                                            "type": "object",
+                                            "required": [
+                                                "id",
+                                                "available",
+                                                "editable",
+                                                "reason",
+                                                "body",
+                                                "bytes",
+                                                "content_type",
+                                                "editable_max_bytes"
+                                            ]
+                                        }
+                                    },
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/ModelNotFoundException"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/AuthenticationException"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationException"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/AuthorizationException"
+                    }
+                }
+            }
+        },
+        "/messages/{message}/replay": {
+            "post": {
+                "operationId": "impex.messages.replay",
+                "tags": [
+                    "Message"
+                ],
+                "parameters": [
+                    {
+                        "name": "message",
+                        "in": "path",
+                        "required": true,
+                        "description": "The message ID",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReplayMessageRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
                         "description": "`MessageResource`",
                         "content": {
                             "application/json": {
@@ -5204,6 +5455,55 @@
                 ],
                 "title": "Direction"
             },
+            "MessageBodyResource": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "available": {
+                        "type": "boolean"
+                    },
+                    "editable": {
+                        "type": "boolean"
+                    },
+                    "reason": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "body": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "bytes": {
+                        "type": "integer"
+                    },
+                    "content_type": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "editable_max_bytes": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "id",
+                    "available",
+                    "editable",
+                    "reason",
+                    "body",
+                    "bytes",
+                    "content_type",
+                    "editable_max_bytes"
+                ],
+                "title": "MessageBodyResource"
+            },
             "MessageResource": {
                 "type": "object",
                 "properties": {
@@ -5306,6 +5606,27 @@
                         ],
                         "additionalProperties": {}
                     },
+                    "replayed_from_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "replayed_by_type": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "replayed_by_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "body_edited": {
+                        "type": "boolean"
+                    },
                     "occurred_at": {
                         "type": "string"
                     }
@@ -5330,9 +5651,25 @@
                     "signature_valid",
                     "duration_ms",
                     "error",
+                    "replayed_from_id",
+                    "replayed_by_type",
+                    "replayed_by_id",
+                    "body_edited",
                     "occurred_at"
                 ],
                 "title": "MessageResource"
+            },
+            "ReplayMessageRequest": {
+                "type": "object",
+                "properties": {
+                    "body": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "title": "ReplayMessageRequest"
             },
             "RunOwnerResource": {
                 "type": "object",

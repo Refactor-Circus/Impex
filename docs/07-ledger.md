@@ -25,7 +25,8 @@ only `MessageRecorded` does, carrying the new row's id.
 | Up to `impex.artifacts.inline_threshold` | Whole, in the row's `body` column |
 | Larger | The artifact disk, referenced by `body_artifact_id`, so a 40MB supplier feed does not land in a column |
 | Binary (not valid UTF-8) | Base64'd first, with `body_encoding: base64` — a text column and the artifact's JSON envelope both need valid UTF-8 |
-| A stream, or an outbound HTTP body above `impex.messages.max_recorded_bytes` or that cannot be rewound | Not kept: recorded by size alone, so recording never holds a whole feed in memory |
+| A channel send's `stream` | Spooled as it is sent, then kept like any body (in the row or as an artifact, by the body policy) without being held in memory; its size and sha256 are always kept |
+| An `Impex::http()` request body above `impex.messages.max_recorded_bytes` or that cannot be rewound | Not kept: recorded by size alone, so recording never holds a whole feed in memory |
 
 `body_preview` keeps the first `impex.messages.preview_bytes` of a text body
 for list views. `body_sha256` and `bytes` are kept **whatever happens to the
@@ -183,7 +184,13 @@ $receipt = Impex::send('carrier-api', ['skus' => $skus]);
 ```
 
 See [Channels](18-channels.md#outbound). Two lower-level tools remain for
-traffic that does not go through a channel.
+traffic that does not go through a channel. Neither is a channel send: they
+record traffic as it went over the wire, in whatever format it was (form
+posts, XML, CSV, an empty GET), and the JSON-only rule does not apply to
+them. A message they recorded can be replayed (and edited) only when its body
+is JSON and it was recorded on a channel that is still configured and faces
+the same way, the same rules as for any other message; anything else stays
+evidence only.
 
 `Impex::http()` returns a `PendingRequest` with a recorder middleware attached,
 so every call inside an action lands in the ledger with its run and step,
@@ -218,8 +225,9 @@ Impex::record(
 );
 ```
 
-Mail is recorded by wrapping the application's mailer in the `impex` mail
-transport. See [Channels](18-channels.md#mail).
+Mail is recorded only when it is sent through a `mail` channel, from a JSON
+payload and the channel's mail handler. See
+[Channels](18-channels.md#mail-handlers).
 
 ## Reading the ledger
 
@@ -235,7 +243,90 @@ $run->messages;                       // everything this run caused
 ```
 GET impex/messages?direction=inbound&channel=supplier-feed
 GET impex/messages/{message}
+GET impex/messages/{message}/body
+GET impex/messages?replayed_from={message}
 ```
+
+## Replaying a message
+
+A failed crossing can be sent again, unchanged or with its body edited, from
+the API, MCP (`replay-message-tool`) or the Atrium message page:
+
+```
+POST impex/messages/{message}/replay            # unchanged
+POST impex/messages/{message}/replay  {"body": "{\"sku\":\"ABC-2\"}"}
+```
+
+A replay takes the path the original took. Inbound, the body is recorded on
+its channel and handed to the channel's flow exactly as a webhook is (the
+channel's profile is asked, the flow starts on the channel's queue), which
+starts a new run; the signature is not checked again, since an operator, not
+the upstream, sent it. Outbound, it is sent again through the channel's
+transport, to the endpoint the original went to, with the channel's headers,
+signing and endpoint guard, and with a fresh message id, so a receiver that
+dedupes by `webhook-id` does not drop it.
+
+The ledger is write-once: the original never changes. The replay is a new
+message whose `replayed_from_id` names the original, with `replayed_by_type`
+and `replayed_by_id` (who replayed it) and `body_edited`. It carries no
+idempotency key, so it is never folded into the original. With Keen
+installed, the audit entry is about the original and records the replay's id
+and a summary of the edit (lines added and removed, sizes, sha256s), never
+the body.
+
+Only failed messages can be replayed with `impex.messages.replay`: an error,
+an answer of 400 or more, a signature that did not check out, or an inbound
+message whose run failed. `impex.messages.replay-any` replays any message.
+
+A replay is refused with a `422` when:
+
+- the body was not kept (the channel's body policy) or the artifact that held
+  it is gone;
+- the channel is no longer configured, faces the other way, is disabled, or
+  (inbound) starts no flow;
+- the body is not JSON, edited or not: channels carry JSON only, so a body
+  recorded before v2.1.0 (a CSV drop, a MIME mail) or through
+  `Impex::http()` or `Impex::record()` in another format has no way back
+  out (a binary body is not JSON either);
+- the edited body is over `impex.messages.replay.editable_max_bytes` (1 MiB by
+  default) or is not valid JSON;
+- `impex.messages.replay.enabled` is off.
+
+`GET impex/messages/{message}/body` loads the body for an editor: `body` is set
+when it can be edited, otherwise `reason` is `not_kept`, `artifact_missing`,
+`binary`, `not_json` or `too_large`. A body over the editable limit can still be replayed
+unchanged.
+
+### Editing in Atrium
+
+The Atrium message page's Edit and retry edits a JSON body in a form; there is
+no raw text to edit. A body with more than 5,000 values is not offered for
+editing (the page says why) and can still be retried unchanged; a body that is
+not JSON is offered neither, since channels carry JSON only.
+
+- A string, number, boolean or null is a field of its own type, and stays
+  that type when saved (a number field must hold a number; null is shown, not
+  edited).
+- A nested object is a labelled section that folds away.
+- An array of objects is a table: a column for every key any row has, an
+  editable cell per value, and buttons to delete a row, add one (blank, with
+  every column, each blank of the column's type) and move one up or down. A
+  cell holding an object or array is not flattened: its button opens that
+  value in its own editor below the table.
+- Any other array is a list to add to, remove from and reorder.
+
+The form writes the body back in its own layout: key order, pretty or compact
+with the original indent and line endings, a number's own text (`12.50` stays
+`12.50`) and a string's own escapes. An untouched body is sent byte for byte
+as it came.
+
+Review lists what changed in plain words: `customer.email changed`,
+`lines: row 2 removed`, `lines row 1 qty: 2 → 3`, `lines: rows reordered`.
+Numbers, booleans and nulls show their old and new values; strings only say
+they changed, so a summary never repeats personal data. A row is matched by
+its content, so deleting row 2 reads as that rather than as every later row
+changing. Sending posts the edited JSON to
+`POST impex/messages/{message}/replay`, which checks it again.
 
 ## Retention
 

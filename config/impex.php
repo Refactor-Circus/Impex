@@ -220,7 +220,9 @@ return [
     |--------------------------------------------------------------------------
     |
     | How much of a body is kept inline for the dashboard's list view. The full
-    | body always lives on the artifact disk, so this is display only.
+    | body always lives on the artifact disk, so this is display only. Also
+    | how large an outbound body is recorded whole, and whether and how
+    | messages are replayed (`replay`, below).
     |
     */
 
@@ -234,6 +236,36 @@ return [
         */
 
         'max_recorded_bytes' => 16 * 1024 * 1024,
+
+        /*
+        | Replay. Replaying a message (`POST impex/messages/{message}/replay`,
+        | the replay-message-tool) sends it through the path it took,
+        | unchanged or with an edited body. Inbound, the body is fed to its
+        | channel's flow and starts a new run; outbound, it is sent again
+        | through its channel's transport, with the channel's signing and
+        | endpoint guard. The original is never changed: the replay is a new
+        | message linked to it, and its audit entry records a summary of the
+        | edit, never the body. A message whose body was not kept cannot be
+        | replayed.
+        |
+        | enabled:            On by default (IMPEX_MESSAGE_REPLAY_ENABLED).
+        |                     Off refuses every replay with a 422.
+        | editable_max_bytes: The largest body an editor loads
+        |                     (`GET impex/messages/{message}/body`) and an
+        |                     edited replay may carry
+        |                     (IMPEX_MESSAGE_REPLAY_EDITABLE_MAX_BYTES). A
+        |                     larger body can still be replayed unchanged.
+        |
+        | Who may replay is an ability, not a setting: `impex.messages.replay`
+        | for failed messages, `impex.messages.replay-any` for any (no role
+        | holds it by default: replaying a message that succeeded sends it
+        | twice). Both routes sit behind `routes.middleware` (auth:api).
+        */
+
+        'replay' => [
+            'enabled' => filter_var(env('IMPEX_MESSAGE_REPLAY_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+            'editable_max_bytes' => (int) env('IMPEX_MESSAGE_REPLAY_EDITABLE_MAX_BYTES', 1024 * 1024),
+        ],
     ],
 
     /*
@@ -259,30 +291,6 @@ return [
         'signer' => StandardWebhooksSigner::class,
         'guard' => true,
         'allow_insecure' => false,
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | Mail
-    |--------------------------------------------------------------------------
-    |
-    | Impex records mail through the `impex` mail transport. Add a mailer that
-    | wraps the one that really sends, and make it the default:
-    |
-    |     'mailers' => [
-    |         'impex' => ['transport' => 'impex', 'mailer' => 'ses', 'channel' => 'mail'],
-    |     ],
-    |
-    | Every Mailable and notification it sends is recorded, failures
-    | included. `record_unwrapped` also records mail sent through any other
-    | mailer, from the MessageSent event — successes only, since a failed
-    | send never fires it. `channel` names the ledger channel for both.
-    |
-    */
-
-    'mail' => [
-        'channel' => 'mail',
-        'record_unwrapped' => false,
     ],
 
     /*
@@ -446,10 +454,13 @@ return [
     | a subscriber's webhook endpoint, say — through the API, MCP or the
     | dashboard; a stored channel of the same name wins over one here.
     |
-    | Inbound: validates a signature, applies a profile, records the request
-    | and starts the flow bound to it. Outbound: `transport` is http, mail,
-    | file, or one registered with Impex::transports()->extend(), and
-    | `options` configure it. `body_policy` is which bodies the ledger keeps
+    | Every channel carries JSON only. Inbound: validates a signature, refuses
+    | a non-JSON content type (415) or a body that does not parse (422),
+    | applies a profile, records the request and starts the flow bound to it.
+    | Outbound: `transport` is http, mail, file, or one registered with
+    | Impex::transports()->extend(), and `options` configure it; a payload
+    | that is not JSON is refused before it leaves. A mail channel's
+    | `options.handler` (a MailHandler) builds the mail from the payload. `body_policy` is which bodies the ledger keeps
     | (all, failures, none); sizes and hashes are always kept.
     |
     */
@@ -471,7 +482,7 @@ return [
         // 'ops-mail' => [
         //     'direction' => 'outbound',
         //     'transport' => 'mail',
-        //     'options' => ['to' => 'ops@example.com'],
+        //     'options' => ['to' => 'ops@example.com', 'handler' => \App\Mail\OpsMailHandler::class],
         // ],
     ],
 

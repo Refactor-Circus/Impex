@@ -358,12 +358,25 @@ Outbound, through a transport — `http`, `mail`, `file`, or one you register:
 ```
 
 ```php
-$receipt = Impex::send('carrier-api', ['zip' => '90210']);   // JSON
-$receipt = Impex::send('ops-mail', OutboundMessage::mail(new LowStockMail($sku)));
-$receipt = Impex::send('partner-sftp', new OutboundMessage(stream: $handle));
+$receipt = Impex::send('carrier-api', ['zip' => '90210']);   // an array is encoded
+$receipt = Impex::send('ops-mail', ['sku' => $sku]);          // the channel's mail handler builds the mail
+$receipt = Impex::send('partner-sftp', new OutboundMessage(body: $json, id: 'catalogue'));
 
 $receipt->successful; // a 500 or a timeout is a failed receipt, not an exception
 ```
+
+Every channel carries JSON only, whatever its transport. Inbound, a request
+whose content type is not `application/json`, `application/*+json` or
+`application/x-ndjson` is a `415` and a body that does not parse as its type a
+`422`, both recorded as failed and starting no flow. Outbound, a payload that
+is not valid JSON throws `NonJsonPayloadException` before anything leaves, and
+one without a content type is sent as `application/json`. A payload too large
+to hold goes as a `stream` of JSON or NDJSON, checked as it is written: the
+first invalid byte fails the send with its offset, and a file drop is moved
+into place only once all of it was JSON. A mail channel sends a JSON payload too:
+its `options.handler`, a `MailHandler`, builds the Mailable from it
+(`DefaultMailHandler` when unset), and the ledger records the payload, so a
+mail can be replayed. See [Channels](docs/18-channels.md#mail-handlers).
 
 An HTTP send through a channel with a secret is signed (Standard Webhooks by
 default: `webhook-id`, `webhook-timestamp`, `webhook-signature`, under every
@@ -374,7 +387,9 @@ address that was checked. Register a transport with
 `Impex::transports()->extend('sqs', fn ($app) => $app->make(SqsTransport::class))`.
 
 `Impex::http()` and `Impex::record()` still record calls made outside a
-channel:
+channel, as they went over the wire and in any format. They are not channel
+sends, so the JSON-only rule does not apply; their messages replay only when
+the body is JSON and the channel they name is still configured:
 
 ```php
 Impex::http('vendor-api', $runId, $stepId)->post('https://vendor.test/quote', $payload);
@@ -384,21 +399,9 @@ Impex::record(channel: 'sftp-drop', endpoint: 'sftp://partner.test/out.csv', bod
 
 ### Mail
 
-Wrap the application's real mailer in the `impex` transport and every mail it
-sends — Mailables, notifications, password resets — is recorded, failures
-included:
-
-```php
-// config/mail.php
-'default' => 'impex',
-'mailers' => [
-    'impex' => ['transport' => 'impex', 'mailer' => 'ses', 'channel' => 'mail'],
-    'ses' => ['transport' => 'ses'],
-],
-```
-
-`impex.mail.record_unwrapped` records mail from any other mailer too, from the
-`MessageSent` event (successes only).
+Impex records only the mail it sends through a `mail` channel (a JSON payload
+and the channel's mail handler). The application's own mail, notifications
+and password resets are not in the ledger.
 
 ## Subscriptions
 
@@ -476,6 +479,7 @@ GET    impex/runs/{run}/steps             POST   impex/runs/{run}/signals
 GET    impex/runs/{run}/owners            POST   impex/runs/{run}/owners
 DELETE impex/runs/{run}/owners/{owner}
 GET    impex/messages                     GET    impex/messages/{message}
+GET    impex/messages/{message}/body      POST   impex/messages/{message}/replay
 GET    impex/channels                     POST   impex/channels
 GET    impex/channels/{name}              PATCH  impex/channels/{channel}
 DELETE impex/channels/{channel}           POST   impex/channels/{channel}/rotate-secret
@@ -694,6 +698,13 @@ diffs it. The module's components compose Nuxt UI (`UTable`, `UForm`,
 `<table>`, `<button>`, `<input>` or `<a href>`; `atrium/test/nuxt-ui-guard.test.ts`
 enforces it.
 
+A message's page retries it unchanged or edited. Only a JSON body can be
+edited, and only in a form (typed fields, nested objects as sections, arrays
+of objects as tables of rows to edit, add, delete and reorder), never as raw
+text; the form writes the edit back in the body's own layout. Before sending,
+it lists what changed in plain words ("lines row 1 qty: 2 → 3"). See
+[Replaying a message](docs/07-ledger.md#replaying-a-message).
+
 What a viewer sees follows the API's own authorization: `impex.routes.middleware`
 (`auth:api` by default, which Atrium 2.1's Passport cookie satisfies) decides who may call it, and with `impex.authorization.enabled` on each call is checked
 against the policies in `impex.policies` and scoped to the caller's own runs.
@@ -833,7 +844,9 @@ Impex defines these abilities in Keystone's `Abilities`
 | `impex.runs.retry` | Retrying any failed run | `admin` |
 | `impex.runs.share` | Attaching and detaching any run's owners | `admin` |
 | `impex.batches.view` | Viewing every batch and its items | `admin` |
-| `impex.messages.view` | Viewing and listing every ledger message, those bound to no run included | `admin` |
+| `impex.messages.view` | Viewing and listing every ledger message, those bound to no run included, with its full body (`GET impex/messages/{message}/body`) | `admin` |
+| `impex.messages.replay` | Replaying a failed ledger message (an error, an answer of 400 or more, a bad signature, or an inbound message whose run failed), unchanged or edited | `admin` |
+| `impex.messages.replay-any` | Replaying any ledger message, one that succeeded included, unchanged or edited | nobody |
 | `impex.artifacts.view` | Viewing every stored artifact | `admin` |
 | `impex.flows.view` | Viewing the flow catalogue and its overrides | `admin`, `member` |
 | `impex.channels.view` | Viewing and listing every channel, the configured ones included | `admin` |
@@ -854,8 +867,10 @@ Impex defines these abilities in Keystone's `Abilities`
 | `impex.settings.view` | Reading the engine's retention, limits and artifact settings (the Atrium settings panel) | `admin` |
 | `impex.audit.view` | Reading Impex's whole history (`GET impex/history`, the history tool); one record's history needs `view` on it instead | `admin` |
 
-`admin` gets every ability: Impex has no purge, no install-wide setting it
-changes and no token it issues, so nothing is held back. `member` gets the
+`admin` gets every ability but `impex.messages.replay-any`: Impex has no
+purge, no install-wide setting it changes and no token it issues, but
+replaying a message that succeeded sends it a second time, so no role holds
+that one until you grant it. `member` gets the
 flow catalogue, the one thing an ordinary user browses; members still see and
 act on what they own. The Atrium widgets follow the stats endpoint
 (`impex.runs.view`, plus `impex.messages.view` for message volume) and its

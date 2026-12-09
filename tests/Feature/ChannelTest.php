@@ -83,6 +83,39 @@ it('records a rejected signature but starts no run', function (): void {
         ->and(Calls::count('ingest'))->toBe(0);
 });
 
+it('refuses a payload that is not JSON, recording it as failed and starting no run', function (string $type, string $body, int $status): void {
+    $this->call(
+        'POST',
+        '/impex/channels/supplier-feed',
+        server: ['CONTENT_TYPE' => $type, 'HTTP_X_SIGNATURE' => hash_hmac('sha256', $body, 'shhh'), 'HTTP_X_REQUEST_ID' => 'req-1'],
+        content: $body,
+    )->assertStatus($status)->assertJsonPath('message_id', MessageModel::query()->value('id'));
+
+    $message = MessageModel::query()->firstOrFail();
+
+    expect($message->failed())->toBeTrue()
+        ->and($message->error['message'] ?? null)->toContain('JSON')
+        ->and($message->run_id)->toBeNull()
+        // Not a delivery, so a corrected retry with the same key is not a duplicate.
+        ->and($message->idempotency_key)->toBeNull()
+        ->and(Calls::count('ingest'))->toBe(0);
+})->with([
+    'a CSV body' => ['text/csv', "sku,qty\nA,1", 415],
+    'no content type' => ['', '{"sku":"A"}', 415],
+    'XML' => ['application/xml', '<sku>A</sku>', 415],
+    'broken JSON' => ['application/json', '{"sku":', 422],
+    'an empty JSON body' => ['application/json; charset=utf-8', '', 422],
+]);
+
+it('takes any application/*+json content type', function (): void {
+    [$body, $signature] = sign(['sku' => 'ABC-1']);
+
+    $this->call('POST', '/impex/channels/supplier-feed', server: ['CONTENT_TYPE' => 'application/vnd.supplier+json', 'HTTP_X_SIGNATURE' => $signature], content: $body)
+        ->assertStatus(202);
+
+    expect(Calls::count('ingest'))->toBe(1);
+});
+
 it('dedupes a redelivered webhook by its idempotency header', function (): void {
     [$body, $signature] = sign(['sku' => 'ABC-1']);
 

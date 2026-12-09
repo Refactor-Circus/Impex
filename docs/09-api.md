@@ -251,16 +251,55 @@ Filters: `direction`, `channel`, `run`, `since`, `until`, `cursor`, `per_page`.
       "signature_valid": true,
       "duration_ms": null,
       "error": null,
+      "replayed_from_id": null,
+      "replayed_by_type": null,
+      "replayed_by_id": null,
+      "body_edited": false,
       "occurred_at": "2026-08-17T09:14:02+00:00"
     }
   ]
 }
 ```
 
-`delivery_id` links an outbound row to the subscription delivery that sent it.
+`delivery_id` links an outbound row to the subscription delivery that sent it,
+and `replayed_from_id` a replay to the message it replays (filter with
+`?replayed_from={message}` to list a message's replays).
 The full body is never in a listing; read it with `Impex::body()`.
 
 ### `GET impex/messages/{message}`
+
+### `GET impex/messages/{message}/body`
+
+The full body, for an editor. `body` is set only when it can be edited;
+otherwise `reason` says why: `not_kept` (the channel's body policy),
+`artifact_missing`, `binary`, `not_json` (only a JSON body can be edited) or `too_large` (over `editable_max_bytes`).
+
+```json
+{
+  "data": {
+    "id": "01J9Z…",
+    "available": true,
+    "editable": true,
+    "reason": null,
+    "body": "{\"sku\":\"ABC-1\"}",
+    "bytes": 15,
+    "content_type": "application/json",
+    "editable_max_bytes": 1048576
+  }
+}
+```
+
+### `POST impex/messages/{message}/replay`
+
+Replays the message through the path it took: inbound, its channel's flow
+starts a new run; outbound, its channel's transport sends it again. Send
+`body` to replay an edited body, or nothing to replay it unchanged. Answers
+`201` with the new message, whose `replayed_from_id` names the original (which
+never changes) and, inbound, whose `run_id` is the new run. Needs
+`impex.messages.replay` for a failed message, `impex.messages.replay-any` for
+any other; a body that was not kept, an edit of a body that is not JSON, an
+edit over the editable limit or one that is not valid JSON is a `422`. See
+[Replaying a message](07-ledger.md#replaying-a-message).
 
 ## Channels
 
@@ -342,7 +381,13 @@ The response is the only one that carries a secret:
 ### `POST impex/channels/{channel}` — receiving
 
 The inbound endpoint, on `channel_middleware`. A configured channel with a
-`path` is also served there. See [The ledger](07-ledger.md#inbound-channels).
+`path` is also served there. It takes JSON only: `202` accepted, `403` a bad
+signature, `415` a content type other than `application/json`,
+`application/*+json` or `application/x-ndjson`, `422` a body that does not
+parse as its type, `503` its flow paused.
+Every answer but `404` records the request. See
+[The ledger](07-ledger.md#inbound-channels) and
+[Channels](18-channels.md#inbound).
 
 ## Streams
 
@@ -695,6 +740,7 @@ Every route is named, so you can `route()` them from your own code.
 | `POST runs/{run}/signals` | `impex.runs.signals.store` |
 | `GET`, `POST`, `DELETE runs/{run}/owners…` | `impex.runs.owners.index`, `.store`, `.destroy` |
 | `GET messages`, `GET messages/{message}` | `impex.messages.index`, `impex.messages.show` |
+| `GET messages/{message}/body`, `POST messages/{message}/replay` | `impex.messages.body.show`, `impex.messages.replay` |
 | `GET channels`, `POST channels` | `impex.channels.index`, `impex.channels.store` |
 | `GET`, `PATCH`, `DELETE channels/{…}` | `impex.channels.show`, `.update`, `.destroy` |
 | `POST channels/{channel}/rotate-secret` | `impex.channels.rotate-secret` |

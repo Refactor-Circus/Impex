@@ -49,7 +49,13 @@ it('defines every Impex ability with a description and its default roles', funct
     foreach ($defined as $ability => ['description' => $description, 'grantTo' => $grantTo]) {
         expect($ability)->toMatch('/^impex\.[a-z]+(-[a-z]+)*\.[a-z]+(-[a-z]+)*$/')
             ->and($description)->toBe(ImpexAbilities::ABILITIES[$ability])->not->toBe('')
-            ->and($grantTo)->toBe($ability === 'impex.flows.view' ? ['admin', 'member'] : ['admin']);
+            ->and($grantTo)->toBe(match ($ability) {
+                'impex.flows.view' => ['admin', 'member'],
+                // Replaying a message that succeeded sends it twice: no role
+                // holds it until an application grants it.
+                'impex.messages.replay-any' => [],
+                default => ['admin'],
+            });
     }
 });
 
