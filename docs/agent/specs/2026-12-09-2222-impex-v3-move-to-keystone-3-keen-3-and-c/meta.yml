@@ -1,0 +1,13 @@
+id: 2026-12-09-2222-impex-v3-move-to-keystone-3-keen-3-and-c
+title: 'Impex v3: move to Keystone 3, Keen 3 and Cortex 3'
+status: written
+created: '2026-12-09 22:22'
+release: v3.0.0
+ticket: { provider: github, key: "#27", url: https://github.com/Refactor-Circus/Impex/issues/27 }
+blocked_by: [Keystone/2026-12-09-1718-keystone-v3-keep-only-generic-helpers, Keen/2026-12-09-1728-keen-v3-own-audit-and-serve-every-packag, Cortex/2026-12-09-1729-cortex-v3-pull-suite-packages-audit-thro]
+blocks: [Roster v3, Showroom v3, Spotlight v3, Troupe v3, RingMaster v3]
+standards:
+  refactor-circus/standards:
+    version: dev-main
+    reference: a5b675396232
+review_passes: 1

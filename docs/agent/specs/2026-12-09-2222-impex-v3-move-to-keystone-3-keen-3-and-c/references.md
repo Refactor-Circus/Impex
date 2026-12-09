@@ -1,0 +1,8 @@
+# References
+
+- Brief: suite v3 migration (Keystone 3 keeps generic helpers; Keen 3 owns audit/history; Cortex 3 pulls packages).
+- Keystone 3: `/Users/jay/Projects/packages/Keystone--2026-12-09-1718-keystone-v3-keep-only-generic-helpers/UPGRADE.md`, `CHANGELOG.md` (Unreleased).
+- Keen 3: `/Users/jay/Projects/packages/Keen--2026-12-09-1728-keen-v3-own-audit-and-serve-every-packag/UPGRADE.md`; `src/Keen.php` (`audits()`, `authorizeHistory()`, `allowsHistory()`), `src/Facades/Keen.php`, `src/Domains/Audit/Http/Requests/ListHistoryRequest.php` (404 texts).
+- Cortex 3: `/Users/jay/Projects/packages/Cortex--2026-12-09-1729-cortex-v3-pull-suite-packages-audit-thro/UPGRADE.md` ("Suite packages" table); `tests/TestCase.php` (loading Keen and its migrations); `src/CortexServiceProvider.php` (a `Keen::authorizeHistory()` rule in `boot()`).
+- Impex files: `composer.json`, `src/ImpexServiceProvider.php`, `src/Mcp/ImpexServer.php`, `src/Mcp/Tools/ListImpexHistoryTool.php`, `src/Domains/Message/Events/MessageReplayedActionEvent.php`, `config/impex.php` (Auditing and Cortex banners), `tests/TestCase.php`, `tests/CortexTestCase.php`, `tests/Cortex/CortexTest.php`, `tests/Feature/{HistoryTest,MessageReplayTest,ComposerTest,DocsTest,ConfigPatternTest,NoHistoryUiTest,OpenApiTest}.php`, `testbench.yaml`, `workbench/app/Providers/WorkbenchServiceProvider.php` (Scramble documents `impex.*` routes).
+- Docs naming the removed APIs: README.md (History, MCP, Cortex, Keystone sections), `docs/09-api.md`, `docs/10-mcp.md`, `docs/13-configuration.md`, AGENTS.md, CLAUDE.md, `resources/boost/skills/impex-development/SKILL.md`.
