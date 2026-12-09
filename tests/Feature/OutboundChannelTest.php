@@ -7,7 +7,6 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Mail\Mailable;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use RefactorCircus\Impex\Domains\Channel\Contracts\MailHandler;
 use RefactorCircus\Impex\Domains\Channel\Data\ChannelConfig;
@@ -20,9 +19,6 @@ use RefactorCircus\Impex\Domains\Message\Enums\Direction;
 use RefactorCircus\Impex\Domains\Message\Events\MessageCreatingEvent;
 use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
 use RefactorCircus\Impex\Impex;
-use Symfony\Component\Mailer\Exception\TransportException;
-use Symfony\Component\Mailer\SentMessage;
-use Symfony\Component\Mailer\Transport\AbstractTransport;
 
 beforeEach(function (): void {
     config()->set('impex.channels', [
@@ -183,10 +179,7 @@ it('writes to a disk through a file channel', function (): void {
     expect(MessageModel::query()->findOrFail($receipt->messageId)->endpoint)->toBe('drops://out/feed-1.json');
 });
 
-it('builds a mail channel\'s mail from its JSON payload through the handler, recording the payload once', function (): void {
-    config()->set('mail.mailers.impex', ['transport' => 'impex', 'mailer' => 'array']);
-    config()->set('impex.channels.ops-mail.options.mailer', 'impex');
-
+it('builds a mail channel\'s mail from its JSON payload through the handler, recording the payload', function (): void {
     $receipt = app(Impex::class)->send('ops-mail', ['order' => 'SO-1']);
 
     $message = MessageModel::query()->findOrFail($receipt->messageId);
@@ -196,7 +189,6 @@ it('builds a mail channel\'s mail from its JSON payload through the handler, rec
         ->and($message->endpoint)->toBe('mailto:ops@example.test')
         ->and(app(Impex::class)->body($message))->toBe('{"order":"SO-1"}')
         ->and($message->headers)->toBe(['content-type' => 'application/json', 'to' => 'ops@example.test', 'subject' => 'Order shipped'])
-        // Sent through the recording mailer too, yet recorded only once.
         ->and(MessageModel::query()->count())->toBe(1);
 
     $sent = app('mail.manager')->mailer('array')->getSymfonyTransport()->messages()->last()->getOriginalMessage();
@@ -246,42 +238,6 @@ it('sends a payload without a content type as application/json', function (): vo
 
     Http::assertSent(fn (Request $request): bool => $request->hasHeader('Content-Type', 'application/json') && $request['sku'] === 'ABC-1');
     Http::assertSent(fn (Request $request): bool => $request->hasHeader('Content-Type', 'application/vnd.vendor+json'));
-});
-
-it('records every mail sent through the impex mailer, failures included', function (): void {
-    config()->set('mail.mailers.impex', ['transport' => 'impex', 'mailer' => 'array', 'channel' => 'app-mail']);
-
-    Mail::mailer('impex')->raw('Welcome aboard', function ($mail): void {
-        $mail->to('new@example.test')->subject('Welcome');
-    });
-
-    $sent = MessageModel::query()->where('channel', 'app-mail')->firstOrFail();
-
-    expect($sent->endpoint)->toBe('mailto:new@example.test')
-        ->and($sent->error)->toBeNull();
-
-    Mail::extend('broken', fn (): AbstractTransport => new class extends AbstractTransport
-    {
-        protected function doSend(SentMessage $message): void
-        {
-            throw new TransportException('SMTP said no');
-        }
-
-        public function __toString(): string
-        {
-            return 'broken';
-        }
-    });
-    config()->set('mail.mailers.broken', ['transport' => 'broken']);
-    config()->set('mail.mailers.impex-broken', ['transport' => 'impex', 'mailer' => 'broken', 'channel' => 'app-mail']);
-
-    expect(fn () => Mail::mailer('impex-broken')->raw('Hello', fn ($mail) => $mail->to('x@example.test')))
-        ->toThrow(TransportException::class, 'SMTP said no');
-
-    $failed = MessageModel::query()->where('channel', 'app-mail')->latest('occurred_at')->get()
-        ->first(fn (MessageModel $m): bool => $m->error !== null);
-
-    expect($failed?->error['message'] ?? null)->toBe('SMTP said no');
 });
 
 it('writes ledger rows without firing a model event for each', function (): void {

@@ -295,30 +295,6 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Mail
-    |--------------------------------------------------------------------------
-    |
-    | Impex records mail through the `impex` mail transport. Add a mailer that
-    | wraps the one that really sends, and make it the default:
-    |
-    |     'mailers' => [
-    |         'impex' => ['transport' => 'impex', 'mailer' => 'ses', 'channel' => 'mail'],
-    |     ],
-    |
-    | Every Mailable and notification it sends is recorded, failures
-    | included. `record_unwrapped` also records mail sent through any other
-    | mailer, from the MessageSent event — successes only, since a failed
-    | send never fires it. `channel` names the ledger channel for both.
-    |
-    */
-
-    'mail' => [
-        'channel' => 'mail',
-        'record_unwrapped' => false,
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
     | Channel Registry
     |--------------------------------------------------------------------------
     |

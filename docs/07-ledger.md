@@ -183,7 +183,13 @@ $receipt = Impex::send('carrier-api', ['skus' => $skus]);
 ```
 
 See [Channels](18-channels.md#outbound). Two lower-level tools remain for
-traffic that does not go through a channel.
+traffic that does not go through a channel. Neither is a channel send: they
+record traffic as it went over the wire, in whatever format it was (form
+posts, XML, CSV, an empty GET), and the JSON-only rule does not apply to
+them. A message they recorded can be replayed (and edited) only when its body
+is JSON and it was recorded on a channel that is still configured and faces
+the same way, the same rules as for any other message; anything else stays
+evidence only.
 
 `Impex::http()` returns a `PendingRequest` with a recorder middleware attached,
 so every call inside an action lands in the ledger with its run and step,
@@ -218,8 +224,9 @@ Impex::record(
 );
 ```
 
-Mail is recorded by wrapping the application's mailer in the `impex` mail
-transport. See [Channels](18-channels.md#mail).
+Mail is recorded only when it is sent through a `mail` channel, from a JSON
+payload and the channel's mail handler. See
+[Channels](18-channels.md#mail-handlers).
 
 ## Reading the ledger
 
@@ -277,8 +284,9 @@ A replay is refused with a `422` when:
 - the channel is no longer configured, faces the other way, is disabled, or
   (inbound) starts no flow;
 - the body is not JSON, edited or not: channels carry JSON only, so a body
-  recorded before v2.2.0 (a CSV drop, a MIME mail) or by the application's
-  own mailer has no way back out (a binary body is not JSON either);
+  recorded before v2.2.0 (a CSV drop, a MIME mail) or through
+  `Impex::http()` or `Impex::record()` in another format has no way back
+  out (a binary body is not JSON either);
 - the edited body is over `impex.messages.replay.editable_max_bytes` (1 MiB by
   default) or is not valid JSON;
 - `impex.messages.replay.enabled` is off.

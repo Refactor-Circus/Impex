@@ -15,7 +15,6 @@ use RefactorCircus\Impex\Domains\Channel\Data\OutboundMessage;
 use RefactorCircus\Impex\Domains\Channel\Data\Receipt;
 use RefactorCircus\Impex\Domains\Channel\Exceptions\ChannelUnavailableException;
 use RefactorCircus\Impex\Domains\Channel\Mail\DefaultMailHandler;
-use RefactorCircus\Impex\Domains\Channel\Mail\RecordingMailTransport;
 use RefactorCircus\Impex\Domains\Message\Enums\Direction;
 use RefactorCircus\Impex\Domains\Message\Services\MessageRecorder;
 use Symfony\Component\Mime\Address;
@@ -55,14 +54,6 @@ final class MailTransport implements Transport
 
             if ($to === [] && ! ($mailable instanceof Mailable && $mailable->to !== [])) {
                 throw ChannelUnavailableException::missingOption($channel->name, 'to');
-            }
-
-            if ($mailable instanceof Mailable) {
-                // Marked so a mailer wrapped in the recording transport does
-                // not record the same mail a second time.
-                $mailable->withSymfonyMessage(function (Email $email) use ($channel): void {
-                    $email->getHeaders()->addTextHeader(RecordingMailTransport::HEADER, $channel->name);
-                });
             }
 
             $sent = $to === [] ? $mailer->send($mailable) : $mailer->to($to)->send($mailable);

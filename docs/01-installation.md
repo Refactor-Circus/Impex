@@ -88,25 +88,12 @@ The API is described by `openapi.json` at the package root, and a typed
 TypeScript client, `@refactor-circus/impex-client`, lives in its `client/`
 folder. See [HTTP API](09-api.md#openapi-and-the-typescript-client).
 
-## Recording mail
+## Mail
 
-To record every mail the application sends, wrap its real mailer in the
-`impex` mail transport and make that the default:
-
-```php
-// config/mail.php
-'default' => env('MAIL_MAILER', 'impex'),
-
-'mailers' => [
-    'impex' => ['transport' => 'impex', 'mailer' => 'ses', 'channel' => 'mail'],
-    'ses' => ['transport' => 'ses'],
-],
-```
-
-Mail still goes out through `ses`; each one, failures included, is also a row
-in the ledger on the `mail` channel. If you cannot switch the default mailer,
-set `impex.mail.record_unwrapped` to record sent mail from any mailer instead
-(successes only). See [Channels and transports](18-channels.md#mail).
+Impex records only the mail it sends itself, through a `mail` channel: a JSON
+payload that the channel's mail handler builds the mail from. The
+application's other mail (Mailables, notifications, password resets) is not
+recorded. See [Channels and transports](18-channels.md#mail-handlers).
 
 ## The subscriber API
 

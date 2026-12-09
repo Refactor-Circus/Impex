@@ -324,35 +324,11 @@ on outside tests; a test suite talking to `Http::fake()` hosts turns it off.
 
 ## Mail
 
-The `mail` transport sends through Impex, from a JSON payload and its
-[mail handler](#mail-handlers). To record **every** mail the application sends — Mailables, notifications, password resets — wrap the real
-mailer in the `impex` mail transport and make it the default:
-
-```php
-// config/mail.php
-'default' => 'impex',
-
-'mailers' => [
-    'impex' => ['transport' => 'impex', 'mailer' => 'ses', 'channel' => 'mail'],
-    'ses' => ['transport' => 'ses'],
-],
-```
-
-`RecordingMailTransport` hands each message to the mailer named in `mailer`
-and records it on `channel` (default `impex.mail.channel`, `mail`). A send that
-fails is recorded with its error and the exception rethrown, so the
-application sees the failure exactly as it would without Impex. Mail sent
-through an Impex `mail` channel carries an `X-Impex-Channel` header and is not
-recorded twice.
-
-If the mailer cannot be switched, `impex.mail.record_unwrapped` records mail
-from any other mailer through the `MessageSent` event instead. That sees only
-mail that was sent — a failed send never fires the event — which is why
-wrapping is the better choice.
-
-Mail recorded this way is the application's own, sent outside any channel, so
-it is recorded as the MIME message it became, not as JSON, and cannot be
-replayed.
+Impex sends and records mail only through `mail` channels: a JSON payload and
+the channel's [mail handler](#mail-handlers). Mail the application sends
+itself (Mailables, notifications, password resets) does not pass through
+Impex and is not in the ledger; to keep a mail in the ledger, send it through
+a mail channel.
 
 ## Managing stored channels
 

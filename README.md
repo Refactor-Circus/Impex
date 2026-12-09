@@ -384,7 +384,9 @@ address that was checked. Register a transport with
 `Impex::transports()->extend('sqs', fn ($app) => $app->make(SqsTransport::class))`.
 
 `Impex::http()` and `Impex::record()` still record calls made outside a
-channel:
+channel, as they went over the wire and in any format. They are not channel
+sends, so the JSON-only rule does not apply; their messages replay only when
+the body is JSON and the channel they name is still configured:
 
 ```php
 Impex::http('vendor-api', $runId, $stepId)->post('https://vendor.test/quote', $payload);
@@ -394,21 +396,9 @@ Impex::record(channel: 'sftp-drop', endpoint: 'sftp://partner.test/out.csv', bod
 
 ### Mail
 
-Wrap the application's real mailer in the `impex` transport and every mail it
-sends — Mailables, notifications, password resets — is recorded, failures
-included:
-
-```php
-// config/mail.php
-'default' => 'impex',
-'mailers' => [
-    'impex' => ['transport' => 'impex', 'mailer' => 'ses', 'channel' => 'mail'],
-    'ses' => ['transport' => 'ses'],
-],
-```
-
-`impex.mail.record_unwrapped` records mail from any other mailer too, from the
-`MessageSent` event (successes only).
+Impex records only the mail it sends through a `mail` channel (a JSON payload
+and the channel's mail handler). The application's own mail, notifications
+and password resets are not in the ledger.
 
 ## Subscriptions
 

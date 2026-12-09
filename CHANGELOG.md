@@ -17,6 +17,8 @@ Every channel now carries JSON only, whatever its transport, mail included: a ma
 - File channels write the JSON payload; name their `path` `.json` (the examples now do).
 - A ledger message whose body is not JSON (recorded before this release, or by the application's own `impex` mailer) cannot be replayed, edited or not: a `422`. Only a JSON body can be edited.
 - `MessageBodyResource` loses `syntax` and gains the reason `not_json`; `BodySyntax` is removed.
+- Mail recording is removed: the `impex` mail transport (`RecordingMailTransport`), the `RecordSentMail` listener and the `impex.mail` config (`channel`, `record_unwrapped`). Only mail sent through a mail channel is in the ledger; the application's own mail, notifications and password resets are not.
+- `Impex::http()` and `Impex::record()` are unchanged and exempt from the JSON-only rule: they record traffic as it went over the wire, in any format, and are not channel sends. Their messages replay only when the body is JSON on a still-configured channel.
 
 ### Upgrading
 
@@ -38,7 +40,8 @@ Every channel now carries JSON only, whatever its transport, mail included: a ma
    'ops-mail' => ['direction' => 'outbound', 'transport' => 'mail', 'options' => ['to' => 'ops@example.com', 'handler' => LowStockMailHandler::class]],
    ```
 
-   A subscription delivered by mail needs no handler: `DefaultMailHandler` sends its digest. Mail the application sends through the `impex` mailer (or `record_unwrapped`) is recorded as before, outside any channel's JSON rule.
+   A subscription delivered by mail needs no handler: `DefaultMailHandler` sends its digest.
+7. Remove the `impex` mailer from `config/mail.php` (point `default` back at the real mailer) and the `mail` block from a published `config/impex.php`. The application's own mail, notifications and password resets are no longer in the ledger; to keep a mail there, send it through a mail channel with a handler.
 6. Nothing to rebuild: `dist/atrium/` ships rebuilt, and `@refactor-circus/impex-client` is `2.2.0` (`github:refactor-circus/impex#v2.2.0&path:/client`).
 
 ### Added

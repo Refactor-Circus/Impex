@@ -316,8 +316,10 @@ a channel.
 
 Channels live in `impex.channels` or `impex_channels` (runtime, via the
 `/impex/channels` API or MCP). Outbound HTTP through a channel with a secret is
-signed (Standard Webhooks). Wrap the default mailer in the `impex` mail
-transport to record every mail.
+signed (Standard Webhooks). Only mail sent through a mail channel is
+recorded; the application's own mail is not. `Impex::http()` and
+`Impex::record()` record traffic as it went over the wire, in any format: they
+are not channel sends, so the JSON-only rule does not apply to them.
 
 Impex has no dependency on any domain package; any app can use all of it. To
 push an app's own data to subscribers, write a stream (extend `AbstractStream`;

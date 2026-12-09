@@ -132,16 +132,6 @@ Defaults for sending through outbound channels. A channel's own `options` win.
 
 See [Channels and transports](18-channels.md#the-endpoint-guard).
 
-## `mail`
-
-| Key | Default | Meaning |
-|---|---|---|
-| `channel` | `'mail'` | The ledger channel recorded mail is filed under, when the `impex` mailer does not name its own. |
-| `record_unwrapped` | `false` | Also record mail sent through any other mailer, from the `MessageSent` event — successes only, since a failed send never fires it. |
-
-The `impex` mail transport does the recording; configure a mailer with it in
-`config/mail.php`. See [Channels and transports](18-channels.md#mail).
-
 ## `channel_registry`
 
 | Key | Default | Meaning |
