@@ -69,3 +69,8 @@ public function boot(): void
 - **New hard dependency for applications.** Applications installing Impex 3 get Keen and must run its migrations; Keen records Impex's changes by default (`impex.audit.enabled`). UPGRADE.md says so.
 - **404 texts change** on `/impex/history` (Keen's), so the OpenAPI document and client change; documented under Changed.
 - No open questions for the user.
+
+## Addendum 2026-12-09: cross-package decisions (D-001, D-002)
+
+- D-001: tests load Keen in the base `TestCase` (provider and migrations) and turn `impex.audit.enabled` off where query counts matter; `src/` adds no runtime guard for Keen (`app()->bound()`, `NullAuditTrail`). Criterion 7 and the Keen-in-every-test risk stand as written.
+- D-002: Impex's own history permission `impex.audit.view` stays, registered with `Keen::authorizeHistory('impex', …)`. Criterion 2 stands as written.

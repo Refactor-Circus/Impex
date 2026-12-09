@@ -1,6 +1,6 @@
 # Tasks: Impex v3: move to Keystone 3, Keen 3 and Cortex 3
 
-Builds against the unreleased Keystone, Keen and Cortex v3 in their job worktrees (`Keystone--2026-12-09-1718-…`, `Keen--2026-12-09-1728-…`, `Cortex--2026-12-09-1729-…`), installed through the gitignored `composer.local.json` in this worktree: `COMPOSER=composer.local.json composer update`. Never run `composer local:install`/`local:update`; never commit `composer.local.json`. If a v3 API this spec names is missing, stop: do not add it here. Design questions: take the most conservative option consistent with spec.md, record it in `decisions.md`, continue.
+Builds against the unreleased Keystone, Keen and Cortex v3 in their job worktrees (`Keystone--2026-12-09-1718-…`, `Keen--2026-12-09-1728-…`, `Cortex--2026-12-09-1729-…`), installed through the gitignored `composer.local.json` in this worktree: `COMPOSER=composer.local.json composer update`. Never run `composer local:install`/`local:update`; never commit `composer.local.json`. If a v3 API this spec names is missing, stop: do not add it here. Decisions D-001 (Keen loaded in the base TestCase, auditing off where query counts matter, no runtime guards in `src/`) and D-002 (keep `impex.audit.view`, registered with `Keen::authorizeHistory('impex', …)`) are in `decisions.md`. Further design questions: take the most conservative option consistent with spec.md, record it as the next D-entry in `decisions.md`, continue.
 
 ## Group 1: Move to Keystone 3, Keen 3 and Cortex 3
 depends on: none
