@@ -111,9 +111,9 @@ function openApiDataFields(string $routeName): array
     return array_keys($data['properties'] ?? []);
 }
 
-it('is an OpenAPI 3.1 document for Impex 2.2.0', function (): void {
+it('is an OpenAPI 3.1 document for Impex 2.1.0', function (): void {
     expect(openApiDocument()['openapi'])->toStartWith('3.1.')
-        ->and(openApiDocument()['info']['version'])->toBe('2.2.0');
+        ->and(openApiDocument()['info']['version'])->toBe('2.1.0');
 });
 
 it('matches a fresh export from the workbench', function (): void {

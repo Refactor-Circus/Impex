@@ -72,7 +72,7 @@ class WorkbenchServiceProvider extends ServiceProvider
         // The OpenAPI document (`composer openapi:generate`, committed as
         // openapi.json). Every value is fixed so the export is byte-stable.
         config()->set('scramble.api_path', 'impex');
-        config()->set('scramble.info.version', '2.2.0');
+        config()->set('scramble.info.version', '2.1.0');
         config()->set('scramble.info.description', 'The Impex operator API.');
         config()->set('scramble.ui.title', 'Impex');
         config()->set('scramble.servers', ['Impex' => 'http://localhost/impex']);

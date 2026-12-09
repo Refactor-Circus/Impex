@@ -672,7 +672,7 @@ const { data: hits } = await impex.GET('/search', { params: { query: { q: 'extra
 `operations` types are exported too. The package ships TypeScript source with
 no build step, and is not on an npm registry. Pin it as a git dependency on the
 Impex tag your host runs; npm cannot install a subfolder of a repository, so
-use pnpm (`github:refactor-circus/impex#v2.2.0&path:/client`) or Bun. See
+use pnpm (`github:refactor-circus/impex#v2.1.0&path:/client`) or Bun. See
 `client/README.md`.
 
 Both files are generated. After changing a route, request, Data or resource,

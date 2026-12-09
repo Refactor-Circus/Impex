@@ -26,7 +26,7 @@ UI is [Atrium 2.1](#ui-atrium-21-optional), which loads Impex's own Atrium
 front-end module (built JavaScript in `dist/atrium`) and renders Impex through
 that client.
 
-> **Status: v2.2.0.** Everything below is built and tested: engine, ledger,
+> **Status: v2.1.0.** Everything below is built and tested: engine, ledger,
 > JSON API, OpenAPI document, TypeScript client and MCP server.
 
 ## Installation
@@ -568,7 +568,7 @@ const { data: runs } = await impex.GET('/search', { params: { query: { q: 'impor
 
 It ships TypeScript source, with no build step, and is not on an npm registry:
 pin it as a git dependency on the Impex release tag, with a package manager
-that can install a subfolder (pnpm: `github:refactor-circus/impex#v2.2.0&path:/client`).
+that can install a subfolder (pnpm: `github:refactor-circus/impex#v2.1.0&path:/client`).
 See [client/README.md](client/README.md).
 
 Both are generated, never edited by hand. After changing a route, a request or

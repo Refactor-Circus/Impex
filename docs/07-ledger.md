@@ -285,7 +285,7 @@ A replay is refused with a `422` when:
 - the channel is no longer configured, faces the other way, is disabled, or
   (inbound) starts no flow;
 - the body is not JSON, edited or not: channels carry JSON only, so a body
-  recorded before v2.2.0 (a CSV drop, a MIME mail) or through
+  recorded before v2.1.0 (a CSV drop, a MIME mail) or through
   `Impex::http()` or `Impex::record()` in another format has no way back
   out (a binary body is not JSON either);
 - the edited body is over `impex.messages.replay.editable_max_bytes` (1 MiB by
