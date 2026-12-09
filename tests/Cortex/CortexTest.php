@@ -30,7 +30,7 @@ it('offers every Impex tool to Cortex agents under its own name, the history too
 
     $names = array_map(fn (string $class): string => app($class)->name(), Server::withoutHistory(ImpexServer::TOOLS));
 
-    expect(ImpexServer::TOOLS)->toHaveCount(36)
+    expect(ImpexServer::TOOLS)->toHaveCount(38)
         ->and(array_diff($names, $tools->names()))->toBe([])
         ->and($tools->names())->not->toContain('list-impex-history-tool')
         ->and($tools->get('list-runs-tool'))->toBeInstanceOf(AgentTool::class)

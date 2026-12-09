@@ -6,6 +6,8 @@ namespace RefactorCircus\Impex\Domains\Message;
 
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Support\Facades\Route;
+use RefactorCircus\Impex\Domains\Message\Services\InboundProcessor;
+use RefactorCircus\Impex\Domains\Message\Services\MessageBodies;
 use RefactorCircus\Impex\Domains\Message\Services\MessageRecorder;
 use RefactorCircus\Impex\Domains\Message\Services\OutboundRecorder;
 use RefactorCircus\Keystone\Support\ServiceProvider;
@@ -17,6 +19,10 @@ class MessageServiceProvider extends ServiceProvider
         $this->app->singleton(MessageRecorder::class);
 
         $this->app->singleton(OutboundRecorder::class);
+
+        $this->app->singleton(MessageBodies::class);
+
+        $this->app->singleton(InboundProcessor::class);
     }
 
     public function boot(): void
@@ -39,15 +45,15 @@ class MessageServiceProvider extends ServiceProvider
     {
         $config = $this->app->make(Repository::class);
 
-        if ($config->get('impex.routes.enabled') !== true || $this->routesAreCached()) {
+        if (! $this->package()->flag('routes.enabled', true) || $this->routesAreCached()) {
             return;
         }
 
-        /** @var string $prefix */
         $prefix = $config->get('impex.routes.prefix');
+        $prefix = is_string($prefix) ? $prefix : 'impex';
 
         /** @var array<int, string> $middleware */
-        $middleware = $config->get('impex.routes.channel_middleware');
+        $middleware = (array) $config->get('impex.routes.channel_middleware', ['api']);
 
         Route::prefix($prefix)->middleware($middleware)->name('impex.')->group($path);
     }

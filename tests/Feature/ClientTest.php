@@ -36,11 +36,11 @@ function clientPackageSection(string $section): array
     return $entries;
 }
 
-it('names the client package @refactor-circus/impex-client 2.0.0, an ES module', function (): void {
+it('names the client package @refactor-circus/impex-client 2.1.0, an ES module', function (): void {
     $package = clientJson('client/package.json');
 
     expect($package['name'] ?? null)->toBe('@refactor-circus/impex-client')
-        ->and($package['version'] ?? null)->toBe('2.0.0')
+        ->and($package['version'] ?? null)->toBe('2.1.0')
         ->and($package['type'] ?? null)->toBe('module');
 });
 

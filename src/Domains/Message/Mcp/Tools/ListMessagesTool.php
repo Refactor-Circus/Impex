@@ -29,6 +29,7 @@ final class ListMessagesTool extends Tool
             'run' => $schema->string()->description('Only messages linked to this run id.'),
             'since' => $schema->string()->description('Only messages at or after this date.'),
             'until' => $schema->string()->description('Only messages at or before this date.'),
+            'replayed_from' => $schema->string()->description('Only the replays of this message id.'),
         ] + ListMessagesData::pagination()->schema($schema);
     }
 

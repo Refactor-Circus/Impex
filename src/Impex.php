@@ -302,9 +302,10 @@ class Impex
     /**
      * Send through an outbound channel, recorded in the ledger.
      *
-     * An array is sent as JSON, a string as it is. A failed send — a refused
-     * connection, a 500 — comes back as a failed receipt, not an exception,
-     * so retrying is the caller's call.
+     * Channels carry JSON only: an array is encoded, and a string must
+     * already be JSON (NonJsonPayloadException otherwise, before anything
+     * leaves). A failed send — a refused connection, a 500 — comes back as a
+     * failed receipt, not an exception, so retrying is the caller's call.
      *
      * @param  OutboundMessage|array<int|string, mixed>|string  $message
      */

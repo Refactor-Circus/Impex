@@ -19,7 +19,9 @@ final class ShowChannelMcpRequest extends ChannelMcpRequest
 
         $stored = ChannelModel::query()->where('name', $this->name())->first();
 
-        return ! $stored instanceof ChannelModel || $this->allows('view', $stored);
+        return $stored instanceof ChannelModel
+            ? $this->allows('view', $stored)
+            : $this->allows('viewConfigured', ChannelModel::class);
     }
 
     protected function rules(): array

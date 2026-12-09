@@ -4,22 +4,26 @@ declare(strict_types=1);
 
 namespace RefactorCircus\Impex\Domains\Channel\Data;
 
-use Illuminate\Contracts\Mail\Mailable;
 use JsonException;
 
 /**
- * One thing to send through an outbound channel.
+ * One thing to send through an outbound channel: a JSON payload, whole or
+ * streamed.
  *
- * The channel supplies where and how; the message supplies what. Anything set
- * here wins over the channel's options, so one channel can serve calls to
- * several paths of the same upstream.
+ * Every channel carries JSON only, whatever its transport; ChannelSender
+ * refuses a body that is not JSON before it leaves, and checks a stream
+ * (one JSON document, or NDJSON with Content-Type: application/x-ndjson) as
+ * it is sent. The channel supplies where and how;
+ * the message supplies what. Anything set here wins over the channel's
+ * options, so one channel can serve calls to several paths of the same
+ * upstream.
  */
 final readonly class OutboundMessage
 {
     /**
-     * @param  string|null  $body  The encoded body, exactly as it is sent.
-     * @param  resource|null  $stream  A body too large to hold in memory, such
-     *                                 as a feed file. Recorded by size only.
+     * @param  string|null  $body  The JSON payload, exactly as it is sent.
+     * @param  mixed  $stream  A payload too large to hold in memory: a
+     *                         resource or a PSR-7 stream of JSON or NDJSON.
      * @param  array<string, string>  $headers
      * @param  string|null  $endpoint  A URL, a path on the channel's disk, or
      *                                 the recipients of a mail channel.
@@ -31,7 +35,6 @@ final readonly class OutboundMessage
         public array $headers = [],
         public ?string $endpoint = null,
         public ?string $method = null,
-        public ?Mailable $mailable = null,
         public ?string $id = null,
         public ?string $idempotencyKey = null,
         public array $links = [],
@@ -67,13 +70,35 @@ final readonly class OutboundMessage
     }
 
     /**
-     * A mailable, sent through a mail channel.
-     *
-     * @param  array{run_id?: string|null, step_id?: string|null, delivery_id?: string|null}  $links
+     * The Content-Type header the message names, in any case, or null.
      */
-    public static function mail(Mailable $mailable, ?string $to = null, ?string $id = null, array $links = []): self
+    public function contentType(): ?string
     {
-        return new self(endpoint: $to, mailable: $mailable, id: $id, links: $links);
+        foreach ($this->headers as $name => $value) {
+            if (strtolower($name) === 'content-type') {
+                return $value;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The same message with a content type (application/json unless it
+     * names one) and, for a streamed one, the stream as it is sent.
+     */
+    public function prepared(mixed $stream = null): self
+    {
+        return new self(
+            body: $this->body,
+            stream: $stream ?? $this->stream,
+            headers: $this->contentType() === null ? ['Content-Type' => 'application/json', ...$this->headers] : $this->headers,
+            endpoint: $this->endpoint,
+            method: $this->method,
+            id: $this->id,
+            idempotencyKey: $this->idempotencyKey,
+            links: $this->links,
+        );
     }
 
     public function link(string $key): ?string

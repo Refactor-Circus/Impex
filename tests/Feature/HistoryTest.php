@@ -14,6 +14,8 @@ it('serves the history route inside the JSON API group', function (): void {
 });
 
 it('answers 404 for history while no audit log is installed', function (): void {
+    signInToApi();
+
     $this->getJson('/impex/history')
         ->assertNotFound()
         ->assertJsonPath('message', 'No audit log is installed. Install refactor-circus/keen to record history.');

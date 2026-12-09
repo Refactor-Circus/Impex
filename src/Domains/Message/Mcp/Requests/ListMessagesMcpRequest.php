@@ -9,6 +9,7 @@ use RefactorCircus\Impex\Domains\Message\Actions\ListMessagesAction;
 use RefactorCircus\Impex\Domains\Message\Data\ListMessagesData;
 use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
 use RefactorCircus\Impex\Domains\Message\Resources\MessageResource;
+use RefactorCircus\Impex\Support\Authorization\ImpexAbilities;
 use RefactorCircus\Keystone\Mcp\Requests\Request;
 
 final class ListMessagesMcpRequest extends Request
@@ -25,7 +26,7 @@ final class ListMessagesMcpRequest extends Request
 
     protected function handle(array $validated): ResponseFactory
     {
-        $messages = app(ListMessagesAction::class)->execute(ListMessagesData::fromValidated($validated), $this->actor());
+        $messages = app(ListMessagesAction::class)->execute(ListMessagesData::fromValidated($validated), ImpexAbilities::viewer($this->actor(), 'impex.messages.view'));
 
         return MessageResource::collection($messages)->toStructuredResponse();
     }

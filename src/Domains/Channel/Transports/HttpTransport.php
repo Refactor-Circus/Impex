@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace RefactorCircus\Impex\Domains\Channel\Transports;
 
-use GuzzleHttp\Psr7\Utils;
 use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Http\Client\Factory as Http;
@@ -16,7 +15,9 @@ use RefactorCircus\Impex\Domains\Channel\Data\ChannelConfig;
 use RefactorCircus\Impex\Domains\Channel\Data\OutboundMessage;
 use RefactorCircus\Impex\Domains\Channel\Data\Receipt;
 use RefactorCircus\Impex\Domains\Channel\Exceptions\ChannelUnavailableException;
+use RefactorCircus\Impex\Domains\Channel\Exceptions\NonJsonPayloadException;
 use RefactorCircus\Impex\Domains\Channel\Support\EndpointGuard;
+use RefactorCircus\Impex\Domains\Channel\Support\ValidatingStream;
 use RefactorCircus\Impex\Domains\Message\Enums\Direction;
 use RefactorCircus\Impex\Domains\Message\Services\MessageRecorder;
 use Throwable;
@@ -55,8 +56,9 @@ final class HttpTransport implements Transport
         $headers = [...$headers, ...$this->signature($channel, $id, $body)];
 
         $wire = $body;
+        $stream = $message->stream instanceof ValidatingStream ? $message->stream : null;
 
-        if ($message->stream === null && $body !== '' && $channel->option('gzip') === true) {
+        if ($stream === null && $body !== '' && $channel->option('gzip') === true) {
             $wire = (string) gzencode($body);
             $headers['Content-Encoding'] = 'gzip';
         }
@@ -79,7 +81,7 @@ final class HttpTransport implements Transport
             }
 
             $contentType = $headers['Content-Type'] ?? 'application/json';
-            $request = $request->withBody($message->stream === null ? $wire : Utils::streamFor($message->stream), $contentType);
+            $request = $request->withBody($stream ?? $wire, $contentType);
 
             $answer = $request->send($method, $url);
             $status = $answer->status();
@@ -94,12 +96,22 @@ final class HttpTransport implements Transport
             $error = ['message' => $e->getMessage(), 'class' => $e::class];
         }
 
+        // A streamed body is read to its end even when the other side
+        // stopped early, so it is checked, hashed and kept whole. Invalid
+        // JSON part way through aborted the upload; that is the error.
+        $stream?->drain();
+        $failure = $stream?->failure();
+
+        if ($failure !== null) {
+            $error = ['message' => $failure->getMessage(), 'class' => NonJsonPayloadException::class, 'offset' => $failure->offset];
+        }
+
         $recorded = $this->recorder->record(
             direction: Direction::Outbound,
             channel: $channel->name,
             transport: 'http',
             endpoint: $url,
-            body: $message->stream === null ? $body : null,
+            body: $body,
             method: $method,
             statusCode: $status,
             headers: $this->recorder->filterHeaders($headers, $channel->storeHeaders),
@@ -108,7 +120,7 @@ final class HttpTransport implements Transport
             durationMs: (int) round((microtime(true) - $startedAt) * 1000),
             error: $error,
             deliveryId: $message->link('delivery_id'),
-            bytes: $this->streamSize($message),
+            streamed: $stream?->recorded(),
         );
 
         return new Receipt(
@@ -187,17 +199,6 @@ final class HttpTransport implements Transport
         $length = $this->config->get('impex.messages.preview_bytes', 2048);
 
         return mb_strcut($body, 0, $length);
-    }
-
-    private function streamSize(OutboundMessage $message): ?int
-    {
-        if (! is_resource($message->stream)) {
-            return null;
-        }
-
-        $stat = fstat($message->stream);
-
-        return $stat === false ? null : $stat['size'];
     }
 
     private function string(mixed $value): ?string

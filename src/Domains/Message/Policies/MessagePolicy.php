@@ -6,25 +6,43 @@ namespace RefactorCircus\Impex\Domains\Message\Policies;
 
 use Illuminate\Database\Eloquent\Model;
 use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
+use RefactorCircus\Impex\Domains\Run\Models\RunOwnerModel;
 use RefactorCircus\Impex\Support\Policies\Policy;
 
 /**
- * The ledger is read-only. A message follows the run it belongs to; one with
- * no run — inbound traffic not yet bound to a run — has no owner, so only
- * the route middleware's operators, with authorization off, can read it.
+ * The ledger is write-once. `impex.messages.view` reads every message, its
+ * full body included; without it a message follows the run it belongs to,
+ * and one with no run — inbound traffic not yet bound to a run — has no
+ * owner to ask.
+ *
+ * Replaying writes a new message and never changes the original:
+ * `impex.messages.replay` replays a failed message, `impex.messages.replay-any`
+ * any message. Neither follows the run, because a replay reaches past it -
+ * an inbound one starts a new run, an outbound one calls the upstream again.
  */
 class MessagePolicy extends Policy
 {
     /**
-     * Listings are already limited to the messages of runs the user owns.
+     * Every message with `impex.messages.view`; otherwise only those of the
+     * user's own runs, for a user who owns some.
      */
     public function viewAny(Model $user): bool
     {
-        return true;
+        return $this->holds($user, 'impex.messages.view') || $this->ownsAny($user, RunOwnerModel::class);
     }
 
     public function view(Model $user, MessageModel $message): bool
     {
-        return $this->allowsOnRun($user, 'view', $message->run);
+        return $this->holds($user, 'impex.messages.view') || $this->allowsOnRun($user, 'view', $message->run);
+    }
+
+    /**
+     * Replaying the message, unchanged or edited: a failed one with
+     * `impex.messages.replay`, any one with `impex.messages.replay-any`.
+     */
+    public function replay(Model $user, MessageModel $message): bool
+    {
+        return $this->holds($user, 'impex.messages.replay-any')
+            || ($message->failed() && $this->holds($user, 'impex.messages.replay'));
     }
 }

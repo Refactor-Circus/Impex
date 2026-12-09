@@ -130,6 +130,17 @@ calls, `Impex::http($channel, $runId, $stepId)`) so every call lands in the
 ledger with the run and step that made it. Name only the headers worth storing —
 `store_headers` exists because webhook headers routinely carry credentials.
 
+A failed crossing can be replayed, unchanged or with an edited body
+(`POST impex/messages/{message}/replay`, `replay-message-tool`, or
+`app(ReplayMessageAction::class)->execute($message, new ReplayMessageData(body: $edited), $user)`):
+inbound through its channel's flow (a new run), outbound through its
+channel's transport. The original never changes; the replay is a new message
+whose `replayed_from_id` names it. Only a JSON body can be edited, and the
+edit must be valid JSON; a body that is not JSON cannot be replayed at all. Only a kept body
+can be replayed, so a
+channel whose failures you may want to replay keeps them (`body_policy`
+`all` or `failures`).
+
 ### 7. Trigger it
 
 ```php
@@ -144,15 +155,39 @@ Or put a cron expression in `impex.schedule` keyed by slug. A row in
 `impex_flows` overrides that schedule and can disable the flow without a deploy.
 
 Over HTTP, `POST impex/flows/{flow}/runs` answers `202` with the run. Over MCP,
-`run-flow-tool` does the same — both call one Action. Add authentication middleware
-to `impex.routes.middleware` and `impex.mcp.web.middleware` before exposing
-either: they trigger and cancel workflows and read every recorded payload. With
-`impex.authorization` on (the default), both act as the signed-in user: they
+`run-flow-tool` does the same — both call one Action. The API signs in with
+Passport by default: `impex.routes.middleware` is `['api', 'auth:api']`
+(`laravel/passport` comes with Impex; run `php artisan passport:install`, put the
+`api` guard on the `passport` driver in `config/auth.php` and `HasApiTokens` on
+the user model; replace `auth:api` to keep another guard). The JSON API
+(`impex.routes.enabled`) and the web MCP server at `/mcp/impex`
+(`impex.mcp.web.enabled`) are on by default, and `impex.mcp.web.middleware` is
+`['api', 'auth:api']` too: keep an authentication middleware on both, since both
+trigger and cancel workflows and read every recorded payload. The local MCP
+server (`php artisan mcp:start impex`, `impex.mcp.local.enabled`) is on only
+while `APP_ENV` is `local`. Tests sign in with `$this->actingAs($user, 'api')` or `Passport::actingAs($user)`. With
+`impex.authorization.enabled` on (the default), both act as the signed-in user: they
 list only the runs that user owns, attach them as `owner` of runs they start,
 and check every call against the model policies in `impex.policies` (a run's
 owners may do anything; steps, owners, signals and messages follow the run).
+Everyone else needs an `impex.*` ability (`ImpexAbilities`, defined in
+Keystone's `Abilities`: `impex.runs.view|start|signal|cancel|retry|share`,
+`impex.batches.view`, `impex.messages.view|replay|replay-any`, `impex.artifacts.view`,
+`impex.flows.view`, `impex.channels.view|create|update|delete`,
+`impex.streams.view`, `impex.subscribers.view|create|update|delete`,
+`impex.subscriptions.view|create|update|delete|export`, `impex.deliveries.view`,
+`impex.settings.view`, `impex.audit.view`), which allows it on every record and
+lists every record (`impex.messages.replay` only failed messages;
+`impex.messages.replay-any`, which no role holds by default, any). Grant them through Guardian (`guardian:sync-permissions`)
+or, without a role store, the Gate; in tests use Keystone's
+`FakePermissions::install()->grant($user, 'impex.runs.view')`.
 Replace a policy by pointing its model at your own class there. Inbound channel
-endpoints are signature-authenticated, never user-authorized.
+endpoints are signature-authenticated, never user-authorized. With
+`impex.authorization.enabled` off (`IMPEX_AUTHORIZATION_ENABLED=false`), every
+signed-in caller passes Impex's ability checks and may do everything; the route
+middleware still authenticates them. Tests that rely on it off set
+`config()->set('impex.authorization.enabled', false)`. A v2.0 config whose
+`authorization` is a plain boolean is still read.
 
 Table names come from `impex.tables` (`'runs' => 'impex_runs'`, ...). Rename
 them before migrating; in your own queries ask
@@ -172,15 +207,15 @@ repeat a side effect.
 
 Impex is a JSON API plus an MCP server; it ships no PHP UI, views or Blade,
 and no Impex class may use Atrium (an arch test checks it). For a UI, install
-Atrium v2: it loads the Atrium front-end module Impex ships (built JavaScript
+Atrium 2.1 (the module is built for shared API `2.0`; Atrium 2.0 refuses it): it loads the Atrium front-end module Impex ships (built JavaScript
 in `dist/atrium`, declared in `composer.json` under `extra.atrium`), which calls
 the API through the generated `@refactor-circus/impex-client` package. Its
 settings live under
 `atrium.integrations.impex.*` on Atrium's side, never in `config/impex.php`.
-`impex.routes.middleware` decides who may call the API, and with
-`impex.authorization` on every call asks the policies and lists only the
-caller's own runs. There is no operator mode: to show every run, serve the
-API with `impex.authorization` off on an operator-only route stack.
+`impex.routes.middleware` decides who may call the API (`auth:api` by default,
+which Atrium 2.1's Passport `laravel_token` cookie satisfies), and with
+`impex.authorization.enabled` on every call asks the policies and lists only the
+caller's own runs, unless they hold `impex.runs.view`, which shows every run.
 
 A dashboard reads three endpoints rather than computing figures itself:
 `GET impex/stats` (runs per status, active runs, the five latest failures,
@@ -188,7 +223,8 @@ A dashboard reads three endpoints rather than computing figures itself:
 caller may not list messages), `GET impex/search?q=&limit=` (runs by flow or
 id prefix, newest first, `limit` 1–25, default 5) and
 `GET impex/settings-summary` (retention, limits, artifacts and preview size,
-a fixed list of keys). Each asks `viewAny` on `RunModel`. They have no MCP
+a fixed list of keys). Stats and search ask `viewAny` on `RunModel`, the
+settings summary `impex.settings.view`. They have no MCP
 tools; agents use `list-runs-tool`.
 
 The API is described by `openapi.json` at the package root (OpenAPI 3.1, each
@@ -222,7 +258,7 @@ Read before executing:
 The package's own `docs/` directory carries the full reference: the DSL
 (`02-flows.md`), rollback (`04-rollback.md`), scale (`06-scale.md`),
 the ledger (`07-ledger.md`), the API, `openapi.json` and the client
-(`09-api.md`), MCP (`10-mcp.md`), the Atrium v2 UI (`11-dashboard.md`),
+(`09-api.md`), MCP (`10-mcp.md`), the Atrium 2.1 UI (`11-dashboard.md`),
 extending (`12-extending.md`), every config key (`13-configuration.md`),
 every table (`14-schema.md`), channels and transports (`18-channels.md`), and
 subscriptions (`19-subscriptions.md`).
@@ -265,15 +301,29 @@ Impex is the application's one way in and out. Send everything outbound
 through a channel so it is recorded:
 
 ```php
-Impex::send('carrier-api', ['zip' => '90210']);                 // http, JSON
-Impex::send('ops-mail', OutboundMessage::mail(new LowStock($sku))); // mail
-Impex::send('partner-sftp', new OutboundMessage(stream: $handle));  // file
+Impex::send('carrier-api', ['zip' => '90210']);                 // http
+Impex::send('ops-mail', ['sku' => $sku]);                         // mail, built by the channel's handler
+Impex::send('partner-sftp', new OutboundMessage(body: $json));    // file (.json)
 ```
+
+Every channel carries JSON only. Inbound, a content type other than JSON or
+`application/x-ndjson` is a `415` and a body that does not parse a `422`;
+outbound, a payload that is not valid JSON throws `NonJsonPayloadException`
+before it leaves. A large payload goes as
+`new OutboundMessage(stream: $handle, headers: ['Content-Type' => 'application/x-ndjson'])`
+(or a streamed JSON document): it is checked as it is written, and the first
+invalid byte fails the send with its offset. A mail channel names a
+`MailHandler` in `options.handler` (`build(array $payload, ChannelConfig $channel): Mailable`),
+which builds the mail from the payload; the ledger records the payload, so a
+mail replays through the handler. Never send CSV, XML or a Mailable through
+a channel.
 
 Channels live in `impex.channels` or `impex_channels` (runtime, via the
 `/impex/channels` API or MCP). Outbound HTTP through a channel with a secret is
-signed (Standard Webhooks). Wrap the default mailer in the `impex` mail
-transport to record every mail.
+signed (Standard Webhooks). Only mail sent through a mail channel is
+recorded; the application's own mail is not. `Impex::http()` and
+`Impex::record()` record traffic as it went over the wire, in any format: they
+are not channel sends, so the JSON-only rule does not apply to them.
 
 Impex has no dependency on any domain package; any app can use all of it. To
 push an app's own data to subscribers, write a stream (extend `AbstractStream`;
@@ -288,8 +338,9 @@ Impex::streams()->publish('orders', $number, 'order.shipped', $payload); // appe
 
 A stream's `snapshots()` must load a whole chunk in a constant number of
 queries; its `matcher()` must index subscription filters, never expand them.
-Subscribers manage subscriptions on `/impex/subscriber/...` behind the app's
-OAuth middleware (`impex.routes.subscriber_middleware`). Subscribe from code
+Subscribers manage subscriptions on `/impex/subscriber/...` behind
+`impex.routes.subscriber_middleware` (Passport's `CheckToken` by default;
+never `['api']` alone). Subscribe from code
 with the Actions and their Data:
 
 ```php

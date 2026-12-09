@@ -79,19 +79,29 @@ RunModel::query()->whereOwnedByAny(app(OwnerScope::class)->expand($customer))->g
 Impex registers a policy for each of its models from `impex.policies`, and the
 JSON API and MCP tools check every call against them. This is on by default;
 turn it off only for a trusted operator surface, where the route middleware is
-the only check:
+the only check. Off, every signed-in caller passes Impex's ability checks and
+may do everything:
 
 ```php
-// config/impex.php
-'authorization' => false,
+// config/impex.php (or IMPEX_AUTHORIZATION_ENABLED=false)
+'authorization' => [
+    'enabled' => false,
+],
 ```
+
+A published v2.0 config whose `authorization` is a plain boolean is still read.
 
 With it on, every call acts as the authenticated user:
 
 - A guest is refused (`401` over HTTP, `Unauthorized.` over MCP).
 - `GET impex/runs` and `list-runs-tool` return only the runs the user owns, in any
   role; `GET impex/messages` and `list-messages-tool` only the messages of those
-  runs. Your own `owner_type`/`owner_id` filters narrow that further.
+  runs, unless the user holds `impex.runs.view` (or `impex.messages.view`),
+  which lists every one. Your own `owner_type`/`owner_id` filters narrow that
+  further.
+- Ownership is an allow of its own; everyone else needs one of the `impex.*`
+  abilities in the README's [Permissions](../README.md#permissions) table,
+  answered by the installed role store (Guardian) or, without one, your Gate.
 - Starting a flow attaches the user to the new run in the `owner` role. A
   reused idempotency key that names someone else's run is refused.
 - Every other call is checked against the policy of the model it touches.
@@ -118,21 +128,27 @@ With it on, every call acts as the authenticated user:
 ```
 
 - **`RunPolicy`**: a run's owners — any model attached to it, in any role — may
-  do anything with it, including any ability your application invents. Impex
-  has no roles of its own, so everyone else is denied. Anyone signed in passes
-  `viewAny` and `create`; `create` receives the flow slug, so your policy can
-  limit which flows a user may start.
-- **`RunStepPolicy`**, **`TimerPolicy`**, **`BatchPolicy`**: reading needs
-  `view` on the run. They are engine state, so no ability changes them.
+  do anything with it, including any ability your application invents. Anyone
+  else needs `impex.runs.view`, `.cancel`, `.retry`, `.signal` or `.share`,
+  which allow it on every run. `create` needs `impex.runs.start` and receives
+  the flow slug, so your policy can limit which flows a user may start.
+  `viewAny` passes with `impex.runs.view`, `impex.runs.start`, or for a user
+  who owns a run. `viewSettings` (the settings summary) needs
+  `impex.settings.view`.
+- **`RunStepPolicy`**, **`TimerPolicy`**: reading needs `view` on the run. They
+  are engine state, so no ability changes them.
+- **`BatchPolicy`**: reading needs `view` on the run, or `impex.batches.view`.
 - **`BatchItemPolicy`**: reading needs `view` on the batch.
 - **`RunOwnerPolicy`**: listing owners needs `view` on the run. Attaching or
   detaching one needs `share`.
 - **`SignalPolicy`**: reading needs `view` on the run; delivering one needs
   `signal`.
-- **`MessagePolicy`**: a message follows its run. One with no run has no owner,
-  so only an operator with authorization off can read it.
-- **`ArtifactPolicy`**: reading needs `view` on the artifact's run.
-- **`FlowOverridePolicy`**: anyone signed in may read the flow catalogue.
+- **`MessagePolicy`**: a message follows its run, or `impex.messages.view`
+  reads every one. One with no run has no owner, so only that ability (or
+  authorization off) reads it.
+- **`ArtifactPolicy`**: reading needs `view` on the artifact's run, or
+  `impex.artifacts.view`.
+- **`FlowOverridePolicy`**: reading the flow catalogue needs `impex.flows.view`.
   Impex's API offers no call that changes a flow; edit its `impex_flows` row
   from your own code.
 
@@ -148,7 +164,7 @@ policy is registered.
 | `GET runs` | `list-runs-tool` | `viewAny` on `RunModel` |
 | `GET stats` | none | `viewAny` on `RunModel`; its `messages` block also needs `viewAny` on `MessageModel`, and is `null` without it |
 | `GET search` | none | `viewAny` on `RunModel` |
-| `GET settings-summary` | none | `viewAny` on `RunModel` |
+| `GET settings-summary` | none | `viewSettings` on `RunModel` (`impex.settings.view`) |
 | `GET runs/{run}` | `show-run-tool` | `view` on the run |
 | `POST runs/{run}/cancel` | `cancel-run-tool` | `cancel` on the run |
 | `POST runs/{run}/retry` | `retry-run-tool` | `retry` on the run |
@@ -159,27 +175,33 @@ policy is registered.
 | `DELETE runs/{run}/owners/{owner}` | `detach-run-owner-tool` | `delete` on the owner record |
 | `GET messages` | `list-messages-tool` | `viewAny` on `MessageModel` |
 | `GET messages/{message}` | `show-message-tool` | `view` on the message |
-| `GET channels` | `list-channels-tool` | `viewAny` on `ChannelModel`; lists the application's channels and the user's own |
-| `GET channels/{name}` | `show-channel-tool` | `view` on a stored channel; a configured one is readable by anyone signed in |
+| `GET messages/{message}/body` | `show-message-body-tool` | `view` on the message |
+| `POST messages/{message}/replay` | `replay-message-tool` | `replay` on the message: `impex.messages.replay` for a failed one, `impex.messages.replay-any` for any. Ownership of its run does not allow it |
+| `GET channels` | `list-channels-tool` | `viewAny` on `ChannelModel`; lists every channel with `impex.channels.view`, otherwise the user's own |
+| `GET channels/{name}` | `show-channel-tool` | `view` on a stored channel; `viewConfigured` on `ChannelModel` (`impex.channels.view`) for a configured one |
 | `POST channels` | `create-channel-tool` | `create` on `ChannelModel`; the user owns the new channel |
 | `PATCH channels/{channel}` | `update-channel-tool` | `update` on the channel |
 | `DELETE channels/{channel}` | `delete-channel-tool` | `delete` on the channel |
 | `POST channels/{channel}/rotate-secret` | `rotate-channel-secret-tool` | `update` on the channel |
-| `GET streams` | `list-streams-tool` | signed in only — streams are code, not a model |
-| `GET subscribers` | `list-subscribers-tool` | `viewAny` on `SubscriberModel`; lists the user's own |
+| `GET streams` | `list-streams-tool` | `viewStreams` on `SubscriptionModel` (`impex.streams.view`) |
+| `GET subscribers` | `list-subscribers-tool` | `viewAny` on `SubscriberModel`; lists every subscriber with `impex.subscribers.view`, otherwise the user's own |
 | `POST subscribers` | `create-subscriber-tool` | `create` on `SubscriberModel`; the user owns the new subscriber |
 | `GET`, `PATCH`, `DELETE subscribers/{subscriber}` | `show-`, `update-`, `delete-subscriber-tool` | `view`, `update`, `delete` on the subscriber |
 | `POST subscribers/{subscriber}/subscriptions` | `create-subscription-tool` | `create` on `SubscriptionModel`, with the subscriber |
-| `GET subscriptions` | `list-subscriptions-tool` | `viewAny` on `SubscriptionModel`; lists those of the user's subscribers |
-| `GET subscriptions/{subscription}`, `…/events`, `…/deliveries` | `show-subscription-tool`, `list-subscription-events-tool`, `list-deliveries-tool` | `view` on the subscription |
-| `PATCH`, `ping`, `export`, `rotate-secret`, `subjects` | `update-subscription-tool`, `ping-subscription-tool`, `export-subscription-tool`, `update-subscription-subjects-tool` | `update` on the subscription |
+| `GET subscriptions` | `list-subscriptions-tool` | `viewAny` on `SubscriptionModel`; lists every subscription with `impex.subscriptions.view`, otherwise those of the user's subscribers |
+| `GET subscriptions/{subscription}`, `…/events` | `show-subscription-tool`, `list-subscription-events-tool` | `view` on the subscription |
+| `GET subscriptions/{subscription}/deliveries` | `list-deliveries-tool` | `viewAny` on `DeliveryModel`, with the subscription |
+| `PATCH`, `ping`, `rotate-secret`, `subjects` | `update-subscription-tool`, `ping-subscription-tool`, `update-subscription-subjects-tool` | `update` on the subscription |
+| `POST subscriptions/{subscription}/export` | `export-subscription-tool` | `export` on the subscription |
 | `DELETE subscriptions/{subscription}` | `delete-subscription-tool` | `delete` on the subscription |
 
-`ChannelPolicy` lets anyone signed in read the application's own channels (no
-owner); a stored channel's owner alone may read, change or delete it.
-`SubscriberPolicy` gives a subscriber to the user who created it, and
-`SubscriptionPolicy` and `DeliveryPolicy` follow the subscriber through the
-Gate. The subscriber API under `impex/subscriber` never reaches these policies:
+`ChannelPolicy` lets a stored channel's owner read, change or delete it; the
+`impex.channels.*` abilities allow the same on every channel, the
+application's own (configured, or stored with no owner) included.
+`SubscriberPolicy` gives a subscriber to the user who created it (or the
+`impex.subscribers.*` abilities), and `SubscriptionPolicy` and `DeliveryPolicy`
+follow the subscriber through the Gate, or their own `impex.subscriptions.*`
+and `impex.deliveries.view`. The subscriber API under `impex/subscriber` never reaches these policies:
 it authenticates the subscriber itself and scopes every call to its own
 subscriptions.
 
@@ -188,10 +210,9 @@ channels/{channel}` authenticates each request with the channel's signing
 secret: an upstream has no user, so a policy there would lock out the senders
 the endpoint exists to receive.
 
-A dashboard such as Atrium v2 calls this API, so it asks the same policies and
-sees only what the signed-in user may. There is no operator mode that shows
-every run: to give operators that view, serve the API with `authorization` off
-on an operator-only route stack. See [Dashboard](11-dashboard.md#who-sees-what).
+A dashboard such as Atrium 2.1 calls this API, so it asks the same policies and
+sees only what the signed-in user may. To give operators every run, grant them
+`impex.runs.view` (and `impex.messages.view` for the ledger). See [Dashboard](11-dashboard.md#who-sees-what).
 
 ### Replacing a policy
 

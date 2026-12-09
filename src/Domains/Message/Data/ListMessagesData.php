@@ -20,6 +20,7 @@ final readonly class ListMessagesData extends Data
         public ?string $run = null,
         public ?string $since = null,
         public ?string $until = null,
+        public ?string $replayedFrom = null,
         public int $perPage = 25,
         public ?string $cursor = null,
     ) {}
@@ -44,6 +45,7 @@ final readonly class ListMessagesData extends Data
             'run' => ['sometimes', 'string', 'max:26'],
             'since' => ['sometimes', 'date'],
             'until' => ['sometimes', 'date'],
+            'replayed_from' => ['sometimes', 'string', 'max:26'],
         ] + self::pagination()->rules();
     }
 }

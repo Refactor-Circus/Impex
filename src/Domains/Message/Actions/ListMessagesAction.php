@@ -58,6 +58,10 @@ final class ListMessagesAction
             $query->where('run_id', $filters->run);
         }
 
+        if ($filters->replayedFrom !== null) {
+            $query->where('replayed_from_id', $filters->replayedFrom);
+        }
+
         if ($filters->since !== null) {
             $query->where('occurred_at', '>=', $filters->since);
         }

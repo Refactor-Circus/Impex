@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Laravel\Passport\Http\Middleware\CheckToken;
 use RefactorCircus\Impex\Domains\Subscription\Contracts\ResolvesSubscriber;
 use RefactorCircus\Impex\Domains\Subscription\Mcp\Tools\CreateSubscriberTool;
 use RefactorCircus\Impex\Domains\Subscription\Mcp\Tools\CreateSubscriptionTool;
@@ -22,7 +23,11 @@ beforeEach(function (): void {
     config()->set('impex.streams', [ProductStreamFixture::class]);
     config()->set('impex.outbound.guard', false);
 
-    // The application's OAuth middleware would set this; here a header does.
+    // Passport's CheckToken, on the default stack, verifies the bearer
+    // token (SubscriberApiAuthenticationTest covers it); here a header
+    // names the client instead.
+    $this->withoutMiddleware(CheckToken::class);
+
     app()->singleton(ResolvesSubscriber::class, fn (): ResolvesSubscriber => new class implements ResolvesSubscriber
     {
         public function resolve(Request $request): ?SubscriberModel

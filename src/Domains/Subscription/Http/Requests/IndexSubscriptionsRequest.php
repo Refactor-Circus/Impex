@@ -9,6 +9,7 @@ use RefactorCircus\Impex\Domains\Subscription\Actions\ListSubscriptionsAction;
 use RefactorCircus\Impex\Domains\Subscription\Data\ListSubscriptionsData;
 use RefactorCircus\Impex\Domains\Subscription\Models\SubscriptionModel;
 use RefactorCircus\Impex\Domains\Subscription\Resources\SubscriptionResource;
+use RefactorCircus\Impex\Support\Authorization\ImpexAbilities;
 
 final class IndexSubscriptionsRequest extends SubscriptionRequest
 {
@@ -22,7 +23,7 @@ final class IndexSubscriptionsRequest extends SubscriptionRequest
         $subscriptions = app(ListSubscriptionsAction::class)->execute(
             ListSubscriptionsData::fromValidated($this->validated()),
             $this->subscriber(),
-            $this->subscriber() === null ? $this->actor() : null,
+            $this->subscriber() === null ? ImpexAbilities::viewer($this->actor(), 'impex.subscriptions.view') : null,
         );
 
         return SubscriptionResource::collection($subscriptions)->response();

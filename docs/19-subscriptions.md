@@ -688,13 +688,15 @@ channel at `StandardWebhooksValidator` instead.
 ## The subscriber API
 
 Subscribers manage their own subscriptions under `{prefix}/subscriber`
-(`impex/subscriber` by default), behind `impex.routes.subscriber_middleware`.
-Put the application's OAuth middleware there:
+(`impex/subscriber` by default), behind `impex.routes.subscriber_middleware`,
+which defaults to `['api', CheckToken::class]`: Passport verifies the bearer
+token, a client-credentials or a user token. To use other OAuth middleware,
+replace it, but never with `['api']` alone, which verifies no token:
 
 ```php
 // config/impex.php
 'routes' => [
-    'subscriber_middleware' => ['api', 'auth:api'],   // or ['api', 'client:impex'] for client-credentials
+    'subscriber_middleware' => ['api', 'auth:api'],   // user tokens only
 ],
 ```
 
@@ -1060,7 +1062,7 @@ the subscriber API. Deleting a subscriber deletes each of its subscriptions,
 their pending events and their endpoint channels; the ledger keeps what was
 sent.
 
-With `impex.authorization` on, a subscriber belongs to the user who created it
+With `impex.authorization.enabled` on, a subscriber belongs to the user who created it
 (`SubscriberPolicy`), a subscription follows its subscriber
 (`SubscriptionPolicy`), and listings show only the user's own.
 

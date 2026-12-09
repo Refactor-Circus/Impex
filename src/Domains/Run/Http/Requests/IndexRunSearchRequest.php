@@ -9,6 +9,7 @@ use RefactorCircus\Impex\Domains\Run\Actions\SearchRunsAction;
 use RefactorCircus\Impex\Domains\Run\Data\SearchRunsData;
 use RefactorCircus\Impex\Domains\Run\Models\RunModel;
 use RefactorCircus\Impex\Domains\Run\Resources\RunResource;
+use RefactorCircus\Impex\Support\Authorization\ImpexAbilities;
 use RefactorCircus\Keystone\Http\Requests\Request;
 
 final class IndexRunSearchRequest extends Request
@@ -25,7 +26,7 @@ final class IndexRunSearchRequest extends Request
 
     public function persist(): JsonResponse
     {
-        $runs = app(SearchRunsAction::class)->execute(SearchRunsData::fromValidated($this->validated()), $this->actor());
+        $runs = app(SearchRunsAction::class)->execute(SearchRunsData::fromValidated($this->validated()), ImpexAbilities::viewer($this->actor(), 'impex.runs.view'));
 
         return RunResource::collection($runs)->response();
     }

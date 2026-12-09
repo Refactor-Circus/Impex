@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Routing\Route;
 use Illuminate\Routing\RouteCollection;
+use Laravel\Passport\Passport;
 use RefactorCircus\Impex\Domains\Channel\ChannelServiceProvider;
 use RefactorCircus\Impex\Domains\Flow\Models\FlowOverrideModel;
 use RefactorCircus\Impex\Domains\Message\MessageServiceProvider;
@@ -26,6 +28,8 @@ beforeEach(function (): void {
 });
 
 it('lists the registered flows with their effective schedule', function (): void {
+    signInToApi();
+
     config()->set('impex.schedule', ['linear' => '0 * * * *']);
 
     $this->getJson('/impex/flows')
@@ -36,6 +40,8 @@ it('lists the registered flows with their effective schedule', function (): void
 });
 
 it('accepts a run and answers immediately rather than executing inline', function (): void {
+    signInToApi();
+
     $this->postJson('/impex/flows/linear/runs', ['arguments' => [1]])
         // 202: the run is queued. A trigger endpoint must answer inside the
         // gateway's timeout however long the flow takes.
@@ -47,6 +53,8 @@ it('accepts a run and answers immediately rather than executing inline', functio
 });
 
 it('returns the original run when an idempotency key is reused', function (): void {
+    signInToApi();
+
     $payload = ['arguments' => [1], 'idempotency_key' => 'order-42'];
 
     $first = $this->postJson('/impex/flows/linear/runs', $payload)->assertStatus(202);
@@ -57,6 +65,8 @@ it('returns the original run when an idempotency key is reused', function (): vo
 });
 
 it('refuses to run a flow disabled by a database override', function (): void {
+    signInToApi();
+
     FlowOverrideModel::query()->create(['slug' => 'linear', 'enabled' => false]);
 
     $this->postJson('/impex/flows/linear/runs', ['arguments' => [1]])
@@ -67,12 +77,16 @@ it('refuses to run a flow disabled by a database override', function (): void {
 });
 
 it('validates run filters', function (): void {
+    signInToApi();
+
     $this->getJson('/impex/runs?status=nonsense')
         ->assertStatus(422)
         ->assertJsonValidationErrors('status');
 });
 
 it('filters runs by status, flow, and tag', function (): void {
+    signInToApi();
+
     app(Impex::class)->run('linear', [1], tags: ['tenant' => 'acme']);
     app(Impex::class)->run('signal');
 
@@ -91,6 +105,8 @@ it('filters runs by status, flow, and tag', function (): void {
 });
 
 it('shows a run with its owners and step history', function (): void {
+    signInToApi();
+
     $run = app(Impex::class)->run('linear', [1]);
 
     $this->getJson('/impex/runs/'.$run->getKey())
@@ -105,6 +121,8 @@ it('shows a run with its owners and step history', function (): void {
 });
 
 it('lists a run steps including the rollback phase', function (): void {
+    signInToApi();
+
     $run = app(Impex::class)->run('linear', [1]);
 
     $this->getJson('/impex/runs/'.$run->getKey().'/steps')
@@ -117,6 +135,8 @@ it('lists a run steps including the rollback phase', function (): void {
 });
 
 it('signals a waiting run over the API', function (): void {
+    signInToApi();
+
     $run = app(Impex::class)->run('signal');
 
     expect($run->refresh()->status)->toBe(RunStatus::Waiting);
@@ -130,6 +150,8 @@ it('signals a waiting run over the API', function (): void {
 });
 
 it('cancels a run', function (): void {
+    signInToApi();
+
     $run = app(Impex::class)->run('signal');
 
     $this->postJson('/impex/runs/'.$run->getKey().'/cancel', ['reason' => 'no longer needed'])
@@ -139,6 +161,8 @@ it('cancels a run', function (): void {
 });
 
 it('attaches and detaches run owners', function (): void {
+    signInToApi();
+
     $run = app(Impex::class)->run('linear', [1]);
     $user = User::forceCreate(['name' => 'Jay', 'email' => 'jay@example.test', 'password' => 'x']);
 
@@ -162,6 +186,8 @@ it('attaches and detaches run owners', function (): void {
 });
 
 it('filters runs by owner', function (): void {
+    signInToApi();
+
     $user = User::forceCreate(['name' => 'Jay', 'email' => 'jay@example.test', 'password' => 'x']);
 
     $mine = app(Impex::class)->run('linear', [1], owners: ['customer' => $user]);
@@ -178,6 +204,8 @@ it('filters runs by owner', function (): void {
 });
 
 it('lists the ledger and a single message', function (): void {
+    signInToApi();
+
     app(Impex::class)->record(channel: 'sftp-drop', endpoint: 'sftp://partner.test/out.csv', body: 'a,b');
 
     $this->getJson('/impex/messages')
@@ -194,6 +222,8 @@ it('lists the ledger and a single message', function (): void {
 });
 
 it('lists channels without leaking their signing secrets', function (): void {
+    signInToApi();
+
     config()->set('impex.channels', [
         'supplier-feed' => ['signing_secret' => 'shhh', 'flow' => 'linear'],
     ]);
@@ -226,7 +256,7 @@ it('lists channels without leaking their signing secrets', function (): void {
  * surface behind a role would otherwise lock out every upstream sender.
  */
 it('keeps the channel receive routes off the operator middleware stack', function (): void {
-    // Both keys ship as ['api'], so the stacks are told apart here by giving
+    // The keys may be set alike, so the stacks are told apart here by giving
     // them distinct values and re-registering the routes. Comparing each route
     // against config alone would pass even if the group split were removed.
     config()->set('impex.routes.middleware', ['api', 'operator-gate']);
@@ -256,4 +286,37 @@ it('keeps the channel receive routes off the operator middleware stack', functio
         // The listing is an operator read of what boundaries exist, not
         // traffic across one, so it stays on the operator stack.
         ->and($listing->middleware())->toBe(['api', 'operator-gate']);
+});
+
+/*
+ * The operator API signs in with Passport by default (Atrium 2.1's page holds
+ * Passport's cookie); the channel receive and subscriber routes keep their own
+ * authentication and stay off `auth:api`.
+ */
+it('puts the operator API behind the api guard by default', function (): void {
+    $routes = app('router')->getRoutes();
+    $routes->refreshNameLookups();
+
+    expect($routes->getByName('impex.runs.index')?->gatherMiddleware())->toContain('auth:api');
+
+    $this->getJson('/impex/runs')->assertUnauthorized();
+    $this->actingAs(User::forceCreate(['name' => 'Ann', 'email' => 'ann@example.test', 'password' => 'x']), 'web')
+        ->getJson('/impex/runs')
+        ->assertUnauthorized();
+});
+
+it('lets a Passport-authenticated user call the operator API', function (): void {
+    Passport::actingAs(User::forceCreate(['name' => 'Ann', 'email' => 'ann@example.test', 'password' => 'x']));
+
+    $this->getJson('/impex/runs')->assertOk();
+});
+
+it('keeps the channel receive and subscriber routes off the api guard', function (): void {
+    $routes = collect(app('router')->getRoutes()->getRoutes())
+        ->filter(fn (Route $route): bool => str_starts_with((string) $route->getName(), 'impex.channels.receive')
+            || str_starts_with($route->uri(), 'impex/subscriber/'));
+
+    expect($routes)->not->toBeEmpty();
+
+    $routes->each(fn (Route $route) => expect($route->gatherMiddleware())->not->toContain('auth:api'));
 });

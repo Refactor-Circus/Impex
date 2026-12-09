@@ -70,6 +70,8 @@ it('migrates every table under its configured name', function (): void {
 });
 
 it('runs a flow through steps, owners, a signal, a timer, a batch and an artifact', function (): void {
+    signInToApi();
+
     Storage::fake('local');
     $ann = User::forceCreate(['name' => 'Ann', 'email' => 'ann@example.test', 'password' => 'x']);
     $impex = app(Impex::class);
@@ -114,6 +116,8 @@ it('runs a flow through steps, owners, a signal, a timer, a batch and an artifac
 });
 
 it('records an inbound webhook in the ledger and starts its flow', function (): void {
+    signInToApi();
+
     $body = (string) json_encode(['sku' => 'ABC-1']);
 
     $this->call('POST', '/impex/channels/supplier-feed', server: [
@@ -128,6 +132,8 @@ it('records an inbound webhook in the ledger and starts its flow', function (): 
 });
 
 it('creates channels and subscribers, enforcing their unique names', function (): void {
+    signInToApi();
+
     $this->postJson('/impex/channels', [
         'name' => 'acme-webhook',
         'direction' => 'outbound',
@@ -149,6 +155,8 @@ it('creates channels and subscribers, enforcing their unique names', function ()
 });
 
 it('detects, fans out, delivers, serves, sweeps and prunes a subscription', function (): void {
+    signInToApi();
+
     Queue::fake();
     Http::fake(['vendor.test/*' => Http::response(['ok' => true])]);
 

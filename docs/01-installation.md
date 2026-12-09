@@ -50,14 +50,32 @@ it the ledger and the event sequence grow forever.
 | `impex` | both of the above |
 
 Impex ships no views, translations or assets: it has no UI of its own. For a
-dashboard, install Atrium v2 and set up its Impex integration on Atrium's side;
+dashboard, install Atrium 2.1 and set up its Impex integration on Atrium's side;
 it calls Impex's JSON API. See [Dashboard](11-dashboard.md).
 
 ## Exposing the API
 
-The JSON API is on by default (`impex.routes.enabled`) under `impex/`. Add
-your authentication middleware before exposing it, because it triggers and
-cancels workflows and reads every payload that has crossed the boundary:
+The JSON API is on by default (`impex.routes.enabled`) under `impex/`, and
+it signs in with Passport by default (`impex.routes.middleware` is
+`['api', 'auth:api']`), because it triggers and cancels workflows and reads
+every payload that has crossed the boundary. `laravel/passport` comes with
+Impex; install it once in the host:
+
+```bash
+php artisan passport:install
+```
+
+```php
+// config/auth.php
+'guards' => [
+    'api' => ['driver' => 'passport', 'provider' => 'users'],
+],
+```
+
+and add `Laravel\Passport\HasApiTokens` to your user model. Atrium 2.1's page
+runs Passport's `CreateFreshApiToken`, so the Impex module signs in with
+Passport's `laravel_token` cookie; other clients send a Passport access token.
+To keep another guard, replace `auth:api`:
 
 ```php
 // config/impex.php
@@ -70,35 +88,23 @@ The API is described by `openapi.json` at the package root, and a typed
 TypeScript client, `@refactor-circus/impex-client`, lives in its `client/`
 folder. See [HTTP API](09-api.md#openapi-and-the-typescript-client).
 
-## Recording mail
+## Mail
 
-To record every mail the application sends, wrap its real mailer in the
-`impex` mail transport and make that the default:
-
-```php
-// config/mail.php
-'default' => env('MAIL_MAILER', 'impex'),
-
-'mailers' => [
-    'impex' => ['transport' => 'impex', 'mailer' => 'ses', 'channel' => 'mail'],
-    'ses' => ['transport' => 'ses'],
-],
-```
-
-Mail still goes out through `ses`; each one, failures included, is also a row
-in the ledger on the `mail` channel. If you cannot switch the default mailer,
-set `impex.mail.record_unwrapped` to record sent mail from any mailer instead
-(successes only). See [Channels and transports](18-channels.md#mail).
+Impex records only the mail it sends itself, through a `mail` channel: a JSON
+payload that the channel's mail handler builds the mail from. The
+application's other mail (Mailables, notifications, password resets) is not
+recorded. See [Channels and transports](18-channels.md#mail-handlers).
 
 ## The subscriber API
 
-If subscribers will manage their own subscriptions, put your OAuth middleware
-on their stack before exposing it:
+Subscribers manage their own subscriptions on a stack that verifies their
+Passport token with `CheckToken` by default. To use other OAuth middleware,
+replace it, never with `['api']` alone:
 
 ```php
 // config/impex.php
 'routes' => [
-    'subscriber_middleware' => ['api', 'auth:api'],   // or ['api', 'client:impex']
+    'subscriber_middleware' => ['api', 'auth:api'],   // user tokens only
 ],
 ```
 

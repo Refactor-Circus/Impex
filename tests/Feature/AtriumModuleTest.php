@@ -93,11 +93,11 @@ it('points extra.atrium at dist/atrium/atrium.js and atrium.css', function (): v
         ->and($composer['extra']['atrium']['styles'])->toBe(['dist/atrium/atrium.css']);
 });
 
-it('was built for the impex key and shared API 1.0 from the atrium folder', function (): void {
+it('was built for the impex key and shared API 2.0 from the atrium folder', function (): void {
     $info = atriumModuleBuild();
 
     expect($info['key'])->toBe('impex')
-        ->and($info['shared_api'])->toBe('1.0')
+        ->and($info['shared_api'])->toBe('2.0')
         ->and(realpath(atriumModuleRoot().'/dist/atrium/'.$info['root']))->toBe(realpath(atriumModuleRoot().'/atrium'));
 });
 

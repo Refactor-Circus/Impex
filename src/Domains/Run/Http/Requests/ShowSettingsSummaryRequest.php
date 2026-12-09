@@ -14,7 +14,7 @@ final class ShowSettingsSummaryRequest extends Request
 {
     public function authorize(): bool
     {
-        return parent::authorize() && $this->allows('viewAny', RunModel::class);
+        return parent::authorize() && $this->allows('viewSettings', RunModel::class);
     }
 
     public function persist(): JsonResponse

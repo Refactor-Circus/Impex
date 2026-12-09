@@ -1,14 +1,19 @@
 # Dashboard
 
 Impex ships no PHP UI. Since v2.0.0 it is a JSON API and an MCP server, and
-the optional dashboard is [Atrium v2](https://github.com/Refactor-Circus/Atrium).
+the optional dashboard is [Atrium](https://github.com/Refactor-Circus/Atrium).
+Since v2.1.0 the module needs Atrium 2.1 (shared API `2.0`); Atrium 2.0
+refuses it.
 
-## Atrium v2
+## Atrium 2.1
 
 Impex ships its own Atrium front-end module, which renders the screens,
 widgets, search and the settings panel that Impex 0.x drew itself: runs, a
 run's steps, owners and signals, the message ledger, flows, channels and
-subscriptions. Its Vue sources live in `atrium/` and build into the committed
+subscriptions. A message's page also retries it, unchanged or, for a JSON
+body, edited in a form, with a plain-words summary of the changes before
+sending (see
+[Replaying a message](07-ledger.md#replaying-a-message)). Its Vue sources live in `atrium/` and build into the committed
 `dist/atrium/` (`atrium.js`, its chunks and `atrium.css`), which `composer.json`
 declares under `extra.atrium`. Atrium discovers the module from Composer's
 metadata and injects it into its page, so hosts never run Node; Impex has no
@@ -19,8 +24,11 @@ API can never disagree.
 
 Install and configure the integration on Atrium's side. Its settings live under
 `atrium.integrations.impex.*` in Atrium's config, and Impex needs no setting
-of its own beyond keeping its API on (`impex.routes.enabled`, the default). See
-Atrium v2's documentation for the setup.
+of its own beyond keeping its API on (`impex.routes.enabled`, the default).
+Atrium 2.1's page signs in to Passport's `api` guard with the `laravel_token`
+cookie, which Impex's default `auth:api` route middleware accepts; with
+another guard on `impex.routes.middleware`, make sure the page's requests
+satisfy it. See Atrium 2.1's documentation for the setup.
 
 ## What it reads
 
@@ -41,15 +49,17 @@ for the client.
 
 The dashboard sees what the API lets the signed-in user see.
 `impex.routes.middleware` decides who may call the API at all. With
-`impex.authorization` on, every call is checked against the policies in
+`impex.authorization.enabled` on, every call is checked against the policies in
 `impex.policies`, and lists, counts and search cover only the runs the user
-owns and those runs' messages. See [Ownership](08-ownership.md#authorizing-the-api).
+owns and those runs' messages, unless the user holds `impex.runs.view` (and
+`impex.messages.view`), which shows every one. The widgets follow the stats
+endpoint, the settings panel needs `impex.settings.view`, and each screen
+shows its no-access state on a `403`. See
+[Ownership](08-ownership.md#authorizing-the-api) and the README's
+[Permissions](../README.md#permissions).
 
-Runs with no owner, such as scheduled and channel runs, are therefore hidden
-from everyone while authorization is on. There is no operator mode that shows
-every run yet. A host that needs one can serve the API with
-`impex.authorization` off on a separate, operator-only route stack, or wait for
-a follow-up release that adds a policy ability for it.
+Runs with no owner, such as scheduled and channel runs, are therefore visible
+only to holders of `impex.runs.view` while authorization is on.
 
 > **Gate the API carefully.** It reads every payload that has crossed your
 > application boundary.

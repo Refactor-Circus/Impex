@@ -1,6 +1,89 @@
 # Release Notes
 
-## [Unreleased](https://github.com/Refactor-Circus/Impex/compare/v2.0.0...main)
+## [Unreleased](https://github.com/Refactor-Circus/Impex/compare/v2.1.0...main)
+
+## [v2.1.0](https://github.com/Refactor-Circus/Impex/compare/v2.0.0...v2.1.0) - 2026-12-09
+
+Impex moves to Atrium 2.1, released with the rest of the suite. Atrium 2.1's front end is Nuxt 4 with shared API `2.0`, and its API signs in with Passport, so Impex's Atrium module is rebuilt against the 2.1 SDK and Impex's operator API now signs in with Passport by default too.
+
+Impex can replay a ledger message: unchanged, or with its body edited, through the path the original took, from the API, MCP and the Atrium message page. The ledger stays write-once: the original never changes, and the replay is a new message linked to it.
+
+Every channel now carries JSON only, whatever its transport, mail included: a mail channel sends a JSON payload that its mail handler builds the mail from.
+
+### Breaking
+
+- **The Atrium module needs Atrium 2.1.** `dist/atrium/` is built against the Atrium 2.1 SDK and declares shared API `2.0` (`dist/atrium/build.json`). Atrium 2.0 refuses it; Atrium 2.1 refuses a module built for `1.x`. Upgrade Atrium with Impex.
+- **The operator API needs Passport's `auth:api`.** `impex.routes.middleware` now defaults to `['api', 'auth:api']` (it was `['api']`), so a guest gets `401`. The inbound channel endpoints (`impex.routes.channel_middleware`, signature-authenticated) keep `['api']`; the subscriber API, where a vendor's client-credentials token has no user for `auth:api`, gets Passport's token check instead (below).
+- **`laravel/passport` is required** (`^13.12`).
+- **Impex checks its own permissions.** Impex now defines 27 abilities in Keystone's `Abilities` (`ImpexAbilities`; see the README's Permissions table) and its policies ask them. Ownership still allows on its own: a run's owners may do anything with it, and whoever created a channel or subscriber may manage it and its subscriptions. Everything that was open to anyone signed in now needs an ability: listing runs, messages, channels, subscribers and subscriptions (`impex.*.view`, or owning one; listing runs also passes with `impex.runs.start`, channels with `impex.channels.create`, subscribers with `impex.subscribers.create`), starting a flow (`impex.runs.start`), reading the flow catalogue (`impex.flows.view`), reading the application's channels (`impex.channels.view`), creating channels and subscribers (`impex.channels.create`, `impex.subscribers.create`), listing streams on the operator API and over MCP (`impex.streams.view`), the settings summary (`impex.settings.view`, it was `viewAny` on runs) and the whole history (`impex.audit.view`; one record's history needs `view` on it). A holder of a `view` ability lists every record, not only their own. Exporting a subscription asks the new `export` policy method (it was `update`), and listing deliveries `viewAny` on `DeliveryModel` with the subscription (it was `view` on the subscription). Without a role store, Keystone asks your Gate, which denies an ability nobody defined.
+- **The JSON API and the web MCP server are on by default, and the shared config sections follow the suite's one pattern.** `impex.mcp.web.enabled` now defaults to `true` (it was `false`), behind `['api', 'auth:api']` (it had no middleware), so `/mcp/impex` is served unless you turn it off; `impex.routes.enabled` stays on. `impex.mcp.local.enabled` is on only while `APP_ENV` is `local` (it was `false`). Each switch reads an env variable: `IMPEX_ROUTES_ENABLED`, `IMPEX_MCP_WEB_ENABLED`, `IMPEX_MCP_LOCAL_ENABLED`, `IMPEX_AUTHORIZATION_ENABLED`, `IMPEX_AUDIT_ENABLED`, `IMPEX_CORTEX_ENABLED`. The sections are listed in the suite's order: `routes`, `mcp`, `authorization`, `policies`, `audit`, `cortex`.
+- **`impex.authorization` is now `impex.authorization.enabled`.** Its meaning is the suite's: on (the default), the API and MCP tools check Impex's policies and abilities; off, every signed-in caller passes Impex's ability checks (the route middleware still authenticates them, and listings are no longer limited to the caller's own records). A published v2.0 config whose `authorization` is a plain boolean is still read.
+- **The subscriber API verifies the token by default.** `impex.routes.subscriber_middleware` now defaults to `['api', CheckToken::class]` (Passport's `Laravel\Passport\Http\Middleware\CheckToken`); it was `['api']`, under which `OAuthClientResolver` took the client from a bearer token's `aud` claim that nothing had verified, so a forged token could act as any subscriber. A published config that sets the key keeps its value: make sure it names OAuth middleware.
+
+- Inbound channels take JSON only. A request whose content type is not `application/json`, `application/*+json` or `application/x-ndjson` is answered `415`, and a body that does not parse as its type (an empty one, or an NDJSON line that is not JSON, included) `422`. Both are recorded in the ledger as failed (with the error, without the idempotency key) and start no flow. A signature is still checked first (`403`).
+- Outbound channels send JSON only, on every transport. `ChannelSender` (and so `Impex::send()`) throws `NonJsonPayloadException` for a payload that is not valid JSON, before anything leaves or is recorded; `Impex::send()` with a string sends it only when it is JSON. A payload without a `Content-Type` header is sent as `application/json`.
+- `OutboundMessage` loses `mailable`, and `OutboundMessage::mail()` is removed: a Mailable is no longer sent through a channel (see below).
+- A streamed send (`OutboundMessage` `stream`) must be JSON: one document (`application/json`, the default) or NDJSON (`application/x-ndjson`); any other content type throws `NonJsonPayloadException`. The stream is checked as it is written (`Support\JsonStreamValidator`, `Support\ValidatingStream`): the first invalid byte stops the send (an HTTP upload aborts) and fails the receipt with the byte `offset`, recorded in the ledger. A file channel writes a stream to a temporary path and moves it into place only once all of it was JSON. A streamed body is now kept by the body policy (in the row or as an artifact, copied from a spool without being held) instead of by size alone, and replays unchanged; an NDJSON body cannot be edited (`MessageBodyResource` reason `ndjson`).
+- Mail channels send a JSON payload, and the channel's mail handler builds the mail from it: a class implementing `Contracts\MailHandler` (`build(array $payload, ChannelConfig $channel): Mailable`), named in `options.handler`. Without one, `Mail\DefaultMailHandler` mails a subscription delivery as its digest (as before) and any other payload as its pretty-printed JSON with the channel's `subject`. The ledger records the JSON payload for a mail, not the MIME message; with `store_headers`, the mail's `to`, `subject` and `message-id` are kept as headers.
+- File channels write the JSON payload; name their `path` `.json` (the examples now do).
+- A ledger message whose body is not JSON (recorded before this release, or by the application's own `impex` mailer) cannot be replayed, edited or not: a `422`. Only a JSON body can be edited.
+- `MessageBodyResource` loses `syntax` and gains the reason `not_json`; `BodySyntax` is removed.
+- Mail recording is removed: the `impex` mail transport (`RecordingMailTransport`), the `RecordSentMail` listener and the `impex.mail` config (`channel`, `record_unwrapped`). Only mail sent through a mail channel is in the ledger; the application's own mail, notifications and password resets are not.
+- `Impex::http()` and `Impex::record()` are unchanged and exempt from the JSON-only rule: they record traffic as it went over the wire, in any format, and are not channel sends. Their messages replay only when the body is JSON on a still-configured channel.
+
+### Upgrading
+
+1. Upgrade Atrium to 2.1 together with Impex 2.1 (and the rest of the suite at 2.1).
+2. Install Passport once in the host: `php artisan passport:install`, put the `api` guard on the `passport` driver in `config/auth.php` (`'api' => ['driver' => 'passport', 'provider' => 'users']`) and add `Laravel\Passport\HasApiTokens` to the user model. Atrium 2.1's page runs `CreateFreshApiToken`, so the Impex module signs in with Passport's `laravel_token` cookie; other API clients send a Passport access token.
+3. To keep another guard, publish the config and set `impex.routes.middleware` yourself, for example `['api', 'auth:sanctum']`. A published `config/impex.php` that already sets `middleware` keeps its value.
+4. Tests that call the operator API sign in to the `api` guard: `$this->actingAs($user, 'api')` or `Passport::actingAs($user)`.
+5. Grant the new permissions. With refactor-circus/guardian, run `php artisan guardian:sync-permissions` to create them, then grant them to your existing roles by hand (new built-in roles get their `grantTo` abilities automatically: `admin` all of them, `member` `impex.flows.view`). Without a role store, define them on the Gate (`Gate::define('impex.runs.start', ...)`, or a `Gate::before` for your operators). Users who start flows need `impex.runs.start`; operators who saw every run with authorization off on an operator stack can now hold `impex.runs.view` and `impex.messages.view` instead.
+6. Republish `config/impex.php` (`php artisan vendor:publish --tag=impex-config --force`) or edit yours: change `'authorization' => true` to `'authorization' => ['enabled' => true]` (the plain boolean is still read), and set `impex.mcp.web.enabled` to `false` if you do not want `/mcp/impex` served. A published config that keeps `'mcp' => ['web' => ['enabled' => false, ...]]` keeps the web server off; make sure `impex.mcp.web.middleware` names an authentication middleware before turning it on. Tests that rely on authorization off set `impex.authorization.enabled` to `false`.
+7. If you published `config/impex.php` with `'subscriber_middleware' => ['api']`, change it to `['api', \Laravel\Passport\Http\Middleware\CheckToken::class]` or your own OAuth middleware. Tests that call the subscriber API with a stand-in resolver can skip the check with `$this->withoutMiddleware(CheckToken::class)`.
+8. Run the new migration (`2026_12_08_000001_add_impex_message_replay_columns`, which adds `replayed_from_id`, `replayed_by_type`, `replayed_by_id` and `body_edited` to `impex_messages`). If you published the migrations, publish again (`php artisan vendor:publish --tag=impex-migrations`).
+9. Grant the new abilities. `admin` is granted `impex.messages.replay` by default; `impex.messages.replay-any` is granted to no role, since replaying a message that succeeded sends it a second time. With refactor-circus/guardian, run `php artisan guardian:sync-permissions` and grant them to existing roles by hand.
+10. A published `config/impex.php` needs nothing: replay reads `impex.messages.replay.enabled` (on) and `impex.messages.replay.editable_max_bytes` (1 MiB) with those defaults. Add the `replay` block under `messages` to change them.
+11. Make every channel JSON. Ask upstreams that post to an inbound channel to send `application/json`. For outbound sends, pass an array or a JSON string to `Impex::send()`; make a `stream` JSON or NDJSON (and set `Content-Type: application/x-ndjson` for NDJSON), and rename file channel paths to `.json`.
+12. Give each mail channel a handler. Where you sent `OutboundMessage::mail(new LowStockMail($sku))`, send `Impex::send('ops-mail', ['sku' => $sku])` and build the mail in a handler:
+
+   ```php
+   final class LowStockMailHandler implements \RefactorCircus\Impex\Domains\Channel\Contracts\MailHandler
+   {
+       public function build(array $payload, ChannelConfig $channel): Mailable
+       {
+           return new LowStockMail($payload['sku']);
+       }
+   }
+
+   'ops-mail' => ['direction' => 'outbound', 'transport' => 'mail', 'options' => ['to' => 'ops@example.com', 'handler' => LowStockMailHandler::class]],
+   ```
+
+   A subscription delivered by mail needs no handler: `DefaultMailHandler` sends its digest.
+13. Remove the `impex` mailer from `config/mail.php` (point `default` back at the real mailer) and the `mail` block from a published `config/impex.php`. The application's own mail, notifications and password resets are no longer in the ledger; to keep a mail there, send it through a mail channel with a handler.
+
+### Changed
+
+- `refactor-circus/keystone` (and `refactor-circus/cortex`, a development dependency) are required at `^2.1`; the branch alias is `2.1.x-dev`.
+- `openapi.json` documents the `401` answer on every operator operation, and its version is `2.1.0`; `@refactor-circus/impex-client` is `2.1.0` (`github:refactor-circus/impex#v2.1.0&path:/client`).
+- The MCP web transport ships enabled behind `['api', 'auth:api']`.
+- The route switch and the channel and subscriber route stacks are read through Keystone's `Package::flag()` with hard defaults (`routes.enabled` on, `channel_middleware` `['api']`, `subscriber_middleware` `['api', CheckToken::class]`).
+- PHPStan points Larastan at the package's own `config/` directory (`configDirectories`), so the `env()` calls there are checked as config.
+
+- `ReceiveMessageController` starts its channel's flow through `InboundProcessor`, which a replay shares.
+- A mail message replays like any other outbound one: its (edited) JSON payload goes back through the channel's mail handler and is sent again.
+
+### Added
+
+- `RefactorCircus\Impex\Support\Authorization\ImpexAbilities`: the `impex.*` abilities with descriptions and default roles, defined from `ImpexServiceProvider::boot()`, and `viewer()`, which lifts the "only your own" limit from a listing for a holder of its `view` ability.
+- Policy methods `RunPolicy::viewSettings()`, `ChannelPolicy::viewConfigured()`, `SubscriptionPolicy::export()` and `SubscriptionPolicy::viewStreams()`; `DeliveryPolicy::viewAny()` takes the subscription.
+
+- `POST impex/messages/{message}/replay` (`impex.messages.replay`) and `replay-message-tool`, sharing `ReplayMessageAction` and `ReplayMessageData` (`body`, optional: absent replays the original unchanged). Inbound, the body is recorded on its channel and handed to the channel's flow through the same `InboundProcessor` the channel endpoint uses (profile, flow, queue), starting a new run; outbound, it is sent again through `ChannelSender` and the channel's transport, to the endpoint the original went to, with the channel's headers, signing and endpoint guard. Answers `201` with the new message. `MessageReplayingActionEvent` and `MessageReplayedActionEvent`; the latter is `Auditable`: its entry is about the original and records the replay's id and a summary of the edit (lines added and removed, sizes, sha256s), never the body.
+- `GET impex/messages/{message}/body` (`impex.messages.body.show`) and `show-message-body-tool`, sharing `ShowMessageBodyAction`: the full body for an editor when it can be edited (`MessageBodyResource`: `available`, `editable`, `reason`, `body`, `content_type`, `editable_max_bytes`), otherwise why not (`not_kept`, `artifact_missing`, `binary`, `not_json`, `too_large`). Needs `view` on the message, as showing it does.
+- A replay is refused with a `422` when the body was not kept or its artifact is gone, when the channel is gone, disabled, faces the other way or (inbound) starts no flow, when the body is not JSON (edited or not), when a body is sent for a binary one, when an edit is over the editable limit or is not valid JSON, and while replay is switched off.
+- Abilities `impex.messages.replay` (a failed message: an error, an answer of 400 or more, a bad signature, or an inbound message whose run failed; `admin`) and `impex.messages.replay-any` (any message; no role), asked by `MessagePolicy::replay()`. `MessageModel::failed()` says which messages failed.
+- Config `impex.messages.replay.enabled` (`IMPEX_MESSAGE_REPLAY_ENABLED`, on) and `impex.messages.replay.editable_max_bytes` (`IMPEX_MESSAGE_REPLAY_EDITABLE_MAX_BYTES`, 1 MiB).
+- `MessageResource` carries `replayed_from_id`, `replayed_by_type`, `replayed_by_id` and `body_edited`, and `GET impex/messages` (and `list-messages-tool`) filters by `replayed_from`.
+- The Atrium message page offers Retry (unchanged) and, for a JSON body, Edit and retry. The body is edited only in a form, never as raw text: fields typed by their value and kept that type, nested objects as collapsible sections, arrays of objects as tables with rows to edit, add, delete and reorder and nested cells opened in their own editor, other arrays as lists. The form writes the body back in its own layout, byte for byte when untouched. Review lists the changes in plain words ("lines row 1 qty: 2 → 3"). A body too large for the form or the editable limit says why and can still be retried unchanged; one that is not JSON says why and offers neither, since channels carry JSON only. Both the original and its replays link to each other.
 
 ## [v2.0.0](https://github.com/Refactor-Circus/Impex/compare/v0.1.0...v2.0.0) - 2026-11-28
 

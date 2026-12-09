@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Laravel\Passport\Http\Middleware\CheckToken;
 use RefactorCircus\Impex\Domains\Artifact\Models\ArtifactModel;
 use RefactorCircus\Impex\Domains\Artifact\Policies\ArtifactPolicy;
 use RefactorCircus\Impex\Domains\Batch\Models\BatchItemModel;
@@ -219,7 +220,9 @@ return [
     |--------------------------------------------------------------------------
     |
     | How much of a body is kept inline for the dashboard's list view. The full
-    | body always lives on the artifact disk, so this is display only.
+    | body always lives on the artifact disk, so this is display only. Also
+    | how large an outbound body is recorded whole, and whether and how
+    | messages are replayed (`replay`, below).
     |
     */
 
@@ -233,6 +236,36 @@ return [
         */
 
         'max_recorded_bytes' => 16 * 1024 * 1024,
+
+        /*
+        | Replay. Replaying a message (`POST impex/messages/{message}/replay`,
+        | the replay-message-tool) sends it through the path it took,
+        | unchanged or with an edited body. Inbound, the body is fed to its
+        | channel's flow and starts a new run; outbound, it is sent again
+        | through its channel's transport, with the channel's signing and
+        | endpoint guard. The original is never changed: the replay is a new
+        | message linked to it, and its audit entry records a summary of the
+        | edit, never the body. A message whose body was not kept cannot be
+        | replayed.
+        |
+        | enabled:            On by default (IMPEX_MESSAGE_REPLAY_ENABLED).
+        |                     Off refuses every replay with a 422.
+        | editable_max_bytes: The largest body an editor loads
+        |                     (`GET impex/messages/{message}/body`) and an
+        |                     edited replay may carry
+        |                     (IMPEX_MESSAGE_REPLAY_EDITABLE_MAX_BYTES). A
+        |                     larger body can still be replayed unchanged.
+        |
+        | Who may replay is an ability, not a setting: `impex.messages.replay`
+        | for failed messages, `impex.messages.replay-any` for any (no role
+        | holds it by default: replaying a message that succeeded sends it
+        | twice). Both routes sit behind `routes.middleware` (auth:api).
+        */
+
+        'replay' => [
+            'enabled' => filter_var(env('IMPEX_MESSAGE_REPLAY_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+            'editable_max_bytes' => (int) env('IMPEX_MESSAGE_REPLAY_EDITABLE_MAX_BYTES', 1024 * 1024),
+        ],
     ],
 
     /*
@@ -258,30 +291,6 @@ return [
         'signer' => StandardWebhooksSigner::class,
         'guard' => true,
         'allow_insecure' => false,
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | Mail
-    |--------------------------------------------------------------------------
-    |
-    | Impex records mail through the `impex` mail transport. Add a mailer that
-    | wraps the one that really sends, and make it the default:
-    |
-    |     'mailers' => [
-    |         'impex' => ['transport' => 'impex', 'mailer' => 'ses', 'channel' => 'mail'],
-    |     ],
-    |
-    | Every Mailable and notification it sends is recorded, failures
-    | included. `record_unwrapped` also records mail sent through any other
-    | mailer, from the MessageSent event — successes only, since a failed
-    | send never fires it. `channel` names the ledger channel for both.
-    |
-    */
-
-    'mail' => [
-        'channel' => 'mail',
-        'record_unwrapped' => false,
     ],
 
     /*
@@ -328,73 +337,6 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Authorization
-    |--------------------------------------------------------------------------
-    |
-    | When on, every call acts as the authenticated user: they list only the
-    | runs they own (and those runs' messages), own the runs they start, and
-    | every call is checked against the policies below. Turn it off only for
-    | a trusted operator surface, where the route middleware is the only
-    | check. The inbound channel endpoints are never user-authorized — they
-    | authenticate with the channel's signature.
-    |
-    */
-
-    'authorization' => true,
-
-    /*
-    |--------------------------------------------------------------------------
-    | Auditing
-    |--------------------------------------------------------------------------
-    |
-    | Impex keeps no audit log of its own. With refactor-circus/keen
-    | installed, Keen records every change Impex makes, and Impex offers the
-    | history through its `GET /impex/history` route and its history MCP
-    | tool. Without Keen neither exists.
-    |
-    | enabled: Set to false to keep Impex out of the audit log even while
-    |          Keen is installed: Keen records nothing of Impex's, and Impex
-    |          offers no history.
-    |
-    */
-
-    'audit' => [
-        'enabled' => true,
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | Policies
-    |--------------------------------------------------------------------------
-    |
-    | The policy the Gate uses for each model. With authorization on, the
-    | JSON API and MCP tools check every call against these. By default a
-    | run's owners may do anything with it and everyone else is denied;
-    | steps, owners, signals, timers, batches, messages and artifacts follow
-    | their run through the Gate. Point a model at your own class to replace
-    | its policy.
-    |
-    */
-
-    'policies' => [
-        RunModel::class => RunPolicy::class,
-        RunStepModel::class => RunStepPolicy::class,
-        RunOwnerModel::class => RunOwnerPolicy::class,
-        SignalModel::class => SignalPolicy::class,
-        TimerModel::class => TimerPolicy::class,
-        BatchModel::class => BatchPolicy::class,
-        BatchItemModel::class => BatchItemPolicy::class,
-        MessageModel::class => MessagePolicy::class,
-        ChannelModel::class => ChannelPolicy::class,
-        SubscriberModel::class => SubscriberPolicy::class,
-        SubscriptionModel::class => SubscriptionPolicy::class,
-        DeliveryModel::class => DeliveryPolicy::class,
-        ArtifactModel::class => ArtifactPolicy::class,
-        FlowOverrideModel::class => FlowOverridePolicy::class,
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
     | Tables
     |--------------------------------------------------------------------------
     |
@@ -426,88 +368,6 @@ return [
         'subscription_events' => 'impex_subscription_events',
         'subscription_holdings' => 'impex_subscription_holdings',
         'deliveries' => 'impex_deliveries',
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | HTTP API Routes
-    |--------------------------------------------------------------------------
-    |
-    | The prefix and middleware applied to the Impex API routes. Add
-    | authentication middleware before exposing these in production —
-    | they trigger and cancel workflows and expose the ledger of every
-    | payload that has crossed the application boundary.
-    |
-    | The operator API is described by `openapi.json` at the package root
-    | and the `@refactor-circus/impex-client` TypeScript package.
-    |
-    | `channel_middleware` is the separate stack for the inbound channel
-    | receive endpoints. Those authenticate per request with the channel's
-    | signing secret rather than with an operator token, so the operator
-    | middleware above would lock out the upstreams they exist to receive.
-    | Add a throttle of your own: it is an unauthenticated-by-token surface,
-    | and only the application knows what limiter and budget it wants.
-    |
-    */
-
-    'routes' => [
-        'enabled' => true,
-        'prefix' => 'impex',
-        'middleware' => ['api'],
-        'channel_middleware' => ['api'],
-
-        /*
-        | The subscriber API, under `{prefix}/subscriber`, where vendors and
-        | partners manage their own subscriptions and read their feed. Put
-        | your OAuth middleware here, such as ['api', 'auth:api'] or
-        | ['api', 'client:impex'] for client-credentials tokens; the
-        | subscriber is then found by the token's OAuth client.
-        */
-
-        'subscriber_middleware' => ['api'],
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | MCP Server
-    |--------------------------------------------------------------------------
-    |
-    | Impex exposes the same operations over MCP as over HTTP: both surfaces
-    | call one Action, so they cannot drift. Both transports ship disabled.
-    | When enabling the web transport, add auth middleware — the server
-    | triggers and cancels workflows and reads every recorded payload.
-    |
-    */
-
-    'mcp' => [
-        'web' => [
-            'enabled' => false,
-            'route' => 'mcp/impex',
-            'middleware' => [],
-        ],
-        'local' => [
-            'enabled' => false,
-            'handle' => 'impex',
-        ],
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | Cortex
-    |--------------------------------------------------------------------------
-    |
-    | When refactor-circus/cortex is installed, the MCP server is registered with it, so
-    | its instructions can be overridden, and the tools join its registry,
-    | so Cortex agents can run and inspect workflows. Set `tools` to a list
-    | of tool names, such as ['list-runs-tool', 'show-run-tool'], to offer
-    | only some of them.
-    |
-    */
-
-    'cortex' => [
-        'enabled' => true,
-        'server' => 'impex',
-        'tools' => null,
     ],
 
     /*
@@ -594,10 +454,13 @@ return [
     | a subscriber's webhook endpoint, say — through the API, MCP or the
     | dashboard; a stored channel of the same name wins over one here.
     |
-    | Inbound: validates a signature, applies a profile, records the request
-    | and starts the flow bound to it. Outbound: `transport` is http, mail,
-    | file, or one registered with Impex::transports()->extend(), and
-    | `options` configure it. `body_policy` is which bodies the ledger keeps
+    | Every channel carries JSON only. Inbound: validates a signature, refuses
+    | a non-JSON content type (415) or a body that does not parse (422),
+    | applies a profile, records the request and starts the flow bound to it.
+    | Outbound: `transport` is http, mail, file, or one registered with
+    | Impex::transports()->extend(), and `options` configure it; a payload
+    | that is not JSON is refused before it leaves. A mail channel's
+    | `options.handler` (a MailHandler) builds the mail from the payload. `body_policy` is which bodies the ledger keeps
     | (all, failures, none); sizes and hashes are always kept.
     |
     */
@@ -619,8 +482,181 @@ return [
         // 'ops-mail' => [
         //     'direction' => 'outbound',
         //     'transport' => 'mail',
-        //     'options' => ['to' => 'ops@example.com'],
+        //     'options' => ['to' => 'ops@example.com', 'handler' => \App\Mail\OpsMailHandler::class],
         // ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | HTTP API Routes
+    |--------------------------------------------------------------------------
+    |
+    | The JSON API (`impex.*`) is served under `prefix` behind `middleware`.
+    | It triggers and cancels workflows and exposes the ledger of every
+    | payload that has crossed the application boundary. It is described by
+    | `openapi.json` at the package root and the
+    | `@refactor-circus/impex-client` TypeScript package.
+    |
+    | enabled:    Serve the routes. On by default (IMPEX_ROUTES_ENABLED).
+    | prefix:     The URL prefix (`impex`).
+    | middleware: The route middleware. It runs behind Laravel Passport's
+    |             `auth:api` by default, so install Passport (`php artisan
+    |             passport:install`, the `api` guard on the `passport` driver
+    |             in config/auth.php, `HasApiTokens` on the user model). A page
+    |             running Passport's CreateFreshApiToken signs its calls in
+    |             with the `laravel_token` cookie; scripts send a Passport
+    |             access token. To keep another guard, replace `auth:api`
+    |             (`['api', 'auth:sanctum']`), but always keep an
+    |             authentication middleware here: without one anyone who
+    |             reaches the routes can run workflows and read the ledger.
+    |
+    | channel_middleware: The separate stack for the inbound channel receive
+    |             endpoints. Those authenticate per request with the channel's
+    |             signing secret rather than with an operator token, so the
+    |             operator middleware above would lock out the upstreams they
+    |             exist to receive. Add a throttle of your own: it is an
+    |             unauthenticated-by-token surface, and only the application
+    |             knows what limiter and budget it wants.
+    |
+    | subscriber_middleware: The subscriber API, under `{prefix}/subscriber`,
+    |             where vendors and partners manage their own subscriptions
+    |             and read their feed. The subscriber is found by the OAuth
+    |             client the request's token names, so the token must be
+    |             verified here first. By default Passport's CheckToken
+    |             validates the bearer token, a client-credentials token or a
+    |             user token alike. Replace it with your own OAuth middleware,
+    |             such as ['api', 'auth:api'] for user tokens alone, but never
+    |             leave the stack without one: ['api'] alone lets anyone claim
+    |             any client.
+    |
+    */
+
+    'routes' => [
+        'enabled' => filter_var(env('IMPEX_ROUTES_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+        'prefix' => 'impex',
+        'middleware' => ['api', 'auth:api'],
+        'channel_middleware' => ['api'],
+        'subscriber_middleware' => ['api', CheckToken::class],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | MCP
+    |--------------------------------------------------------------------------
+    |
+    | Impex's MCP server exposes the same operations as the JSON API: both
+    | surfaces call one Action, so they cannot drift. It triggers and cancels
+    | workflows and reads every recorded payload.
+    |
+    | web:   Serve it over HTTP at `route`, behind `middleware`. On by default
+    |        (IMPEX_MCP_WEB_ENABLED). It runs behind Passport's `auth:api`, as
+    |        the JSON API; replace it to keep another guard, but always keep
+    |        an authentication middleware here.
+    | local: Serve it over stdio as `php artisan mcp:start impex` (`handle`).
+    |        On only while APP_ENV is `local` (IMPEX_MCP_LOCAL_ENABLED).
+    |
+    */
+
+    'mcp' => [
+        'web' => [
+            'enabled' => filter_var(env('IMPEX_MCP_WEB_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+            'route' => 'mcp/impex',
+            'middleware' => ['api', 'auth:api'],
+        ],
+        'local' => [
+            'enabled' => filter_var(env('IMPEX_MCP_LOCAL_ENABLED', env('APP_ENV') === 'local'), FILTER_VALIDATE_BOOLEAN),
+            'handle' => 'impex',
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Authorization
+    |--------------------------------------------------------------------------
+    |
+    | enabled: On (the default, IMPEX_AUTHORIZATION_ENABLED), the JSON API and
+    |          the MCP tools act as the signed-in user and check the policies
+    |          below: callers list only the runs they own (and those runs'
+    |          messages) unless they hold the ability to view every one, and
+    |          own the runs they start. Off, every signed-in caller passes
+    |          Impex's ability checks and may do everything; the route
+    |          middleware still authenticates them. This is a security
+    |          setting: leave it on in production. The inbound channel
+    |          endpoints are never user-authorized: they authenticate with
+    |          the channel's signature.
+    |
+    | `policies` is the policy the Gate uses for each model. By default a
+    | run's owners may do anything with it, and whoever created a channel or
+    | subscriber may manage it; everyone else needs the matching `impex.*`
+    | ability (see the README's Permissions table), asked through the
+    | installed role store or, without one, your Gate. Steps, owners,
+    | signals, timers, batches, messages and artifacts follow their run, and
+    | subscriptions and deliveries their subscriber, through the Gate. Point
+    | a model at your own class to replace its policy.
+    |
+    */
+
+    'authorization' => [
+        'enabled' => filter_var(env('IMPEX_AUTHORIZATION_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+    ],
+
+    'policies' => [
+        RunModel::class => RunPolicy::class,
+        RunStepModel::class => RunStepPolicy::class,
+        RunOwnerModel::class => RunOwnerPolicy::class,
+        SignalModel::class => SignalPolicy::class,
+        TimerModel::class => TimerPolicy::class,
+        BatchModel::class => BatchPolicy::class,
+        BatchItemModel::class => BatchItemPolicy::class,
+        MessageModel::class => MessagePolicy::class,
+        ChannelModel::class => ChannelPolicy::class,
+        SubscriberModel::class => SubscriberPolicy::class,
+        SubscriptionModel::class => SubscriptionPolicy::class,
+        DeliveryModel::class => DeliveryPolicy::class,
+        ArtifactModel::class => ArtifactPolicy::class,
+        FlowOverrideModel::class => FlowOverridePolicy::class,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Auditing
+    |--------------------------------------------------------------------------
+    |
+    | Impex keeps no audit log of its own. With refactor-circus/keen
+    | installed, Keen records every change Impex makes, and Impex offers the
+    | history through its `GET /impex/history` route and its history MCP
+    | tool. Without Keen neither exists.
+    |
+    | enabled: On by default (IMPEX_AUDIT_ENABLED). Off keeps Impex out of the
+    |          audit log even while Keen is installed: Keen records nothing
+    |          of Impex's, and Impex offers no history.
+    |
+    */
+
+    'audit' => [
+        'enabled' => filter_var(env('IMPEX_AUDIT_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Cortex
+    |--------------------------------------------------------------------------
+    |
+    | With refactor-circus/cortex installed, the MCP server is registered with
+    | it, so its instructions can be overridden, and the tools join its
+    | registry, so Cortex agents can run and inspect workflows.
+    |
+    | enabled: Offer Impex's tools to Cortex. On by default (IMPEX_CORTEX_ENABLED).
+    | server:  The MCP server whose tools are offered.
+    | tools:   Limits which tools are offered (null offers all), such as
+    |          ['list-runs-tool', 'show-run-tool'].
+    |
+    */
+
+    'cortex' => [
+        'enabled' => filter_var(env('IMPEX_CORTEX_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+        'server' => 'impex',
+        'tools' => null,
     ],
 
 ];

@@ -37,6 +37,7 @@ use RefactorCircus\Impex\Tests\Fixtures\LinearFlow;
 use RefactorCircus\Impex\Tests\Fixtures\Policies\KeepOwnersPolicy;
 use RefactorCircus\Impex\Tests\Fixtures\Policies\ReadOnlyRunPolicy;
 use RefactorCircus\Impex\Tests\Fixtures\SignalFlow;
+use RefactorCircus\Keystone\Testing\FakePermissions;
 use Workbench\App\Models\User;
 
 beforeEach(function (): void {
@@ -46,10 +47,15 @@ beforeEach(function (): void {
         'linear' => LinearFlow::class,
         'signal' => SignalFlow::class,
     ]);
-    config()->set('impex.authorization', true);
+    config()->set('impex.authorization.enabled', true);
 
     $this->ann = User::forceCreate(['name' => 'Ann', 'email' => 'ann@example.test', 'password' => 'x']);
     $this->bob = User::forceCreate(['name' => 'Bob', 'email' => 'bob@example.test', 'password' => 'x']);
+
+    // Both may start flows; neither may act on a run they do not own.
+    $this->permissions = FakePermissions::install()
+        ->grant($this->ann, 'impex.runs.start')
+        ->grant($this->bob, 'impex.runs.start');
 });
 
 /**
@@ -94,7 +100,7 @@ it('lets a run owner do anything with it, in any role', function (): void {
         ->and($this->bob->can('export', $run))->toBeFalse()
         ->and($this->bob->can('viewAny', RunModel::class))->toBeTrue()
         ->and($this->bob->can('create', [RunModel::class, 'linear']))->toBeTrue()
-        ->and($this->bob->can('viewAny', FlowOverrideModel::class))->toBeTrue();
+        ->and($this->bob->can('viewAny', FlowOverrideModel::class))->toBeFalse();
 });
 
 it('checks steps, owners, signals, messages and artifacts against their run', function (): void {
@@ -122,11 +128,12 @@ it('checks steps, owners, signals, messages and artifacts against their run', fu
 });
 
 it('leaves the API to the route middleware while authorization is off', function (): void {
-    config()->set('impex.authorization', false);
+    config()->set('impex.authorization.enabled', false);
 
     $run = app(Impex::class)->run('linear', [1]);
 
-    $this->getJson('/impex/runs/'.$run->id)->assertOk();
+    // Bob owns nothing, yet reads the run: the route middleware decides.
+    $this->actingAs($this->bob)->getJson('/impex/runs/'.$run->id)->assertOk();
     mcpTool(ShowRunTool::class, ['run' => $run->id])->assertOk();
 });
 
@@ -244,8 +251,8 @@ it('never asks a user to authorize the inbound channel endpoints', function (): 
 });
 
 it('ships with authorization on', function (): void {
-    /** @var array<string, mixed> $config */
+    /** @var array{authorization: array{enabled: bool}} $config */
     $config = require dirname(__DIR__, 2).'/config/impex.php';
 
-    expect($config['authorization'])->toBeTrue();
+    expect($config['authorization']['enabled'])->toBeTrue();
 });

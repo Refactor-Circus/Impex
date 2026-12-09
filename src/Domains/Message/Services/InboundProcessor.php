@@ -1,0 +1,99 @@
+<?php
+
+declare(strict_types=1);
+
+namespace RefactorCircus\Impex\Domains\Message\Services;
+
+use Illuminate\Contracts\Container\Container;
+use Illuminate\Http\Request;
+use RefactorCircus\Impex\Domains\Channel\Contracts\ChannelProfile;
+use RefactorCircus\Impex\Domains\Channel\Data\ChannelConfig;
+use RefactorCircus\Impex\Domains\Flow\Exceptions\DisabledFlowException;
+use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
+use RefactorCircus\Impex\Domains\Run\Enums\RunTrigger;
+use RefactorCircus\Impex\Domains\Run\Models\RunModel;
+use RefactorCircus\Impex\Impex;
+
+/**
+ * Turns a recorded inbound message into a run of its channel's flow.
+ *
+ * The one way in: a webhook arriving on a channel and an operator replaying
+ * one both come through here, so a replay is processed exactly as the
+ * original was - the channel's profile asked, its flow started with the
+ * decoded body, on its queue, and the run bound to the message.
+ */
+final class InboundProcessor
+{
+    public function __construct(
+        private readonly Impex $impex,
+        private readonly Container $container,
+    ) {}
+
+    /**
+     * Whether the channel's profile turns this request into a run.
+     */
+    public function shouldProcess(ChannelConfig $config, Request $request): bool
+    {
+        $profile = $this->container->make($config->profile);
+
+        return ! $profile instanceof ChannelProfile || $profile->shouldProcess($request, $config);
+    }
+
+    /**
+     * Start the channel's flow for a recorded message and bind the run to
+     * it. Null when the channel starts no flow.
+     *
+     * @throws DisabledFlowException when the flow is paused
+     */
+    public function start(ChannelConfig $config, MessageModel $message, Request $request): ?RunModel
+    {
+        if ($config->flow === null) {
+            return null;
+        }
+
+        $run = $this->impex->run(
+            slug: $config->flow,
+            arguments: [$this->decode($request)],
+            trigger: RunTrigger::Channel,
+            idempotencyKey: $message->idempotency_key,
+            queue: $config->queue,
+        );
+
+        $message->update(['run_id' => $run->getKey()]);
+
+        return $run;
+    }
+
+    /**
+     * The request a recorded message arrived as, rebuilt from the ledger
+     * with the given body: its endpoint, method and the headers the channel
+     * kept, so the profile sees what it saw the first time.
+     */
+    public function requestFor(MessageModel $message, string $body): Request
+    {
+        $server = [];
+
+        foreach ($message->headers ?? [] as $name => $value) {
+            $key = strtoupper(str_replace('-', '_', $name));
+            $values = array_filter(is_array($value) ? $value : [$value], is_string(...));
+
+            $server[in_array($key, ['CONTENT_TYPE', 'CONTENT_LENGTH'], true) ? $key : 'HTTP_'.$key] = implode(', ', $values);
+        }
+
+        return Request::create($message->endpoint, $message->method ?? 'POST', server: $server, content: $body);
+    }
+
+    /**
+     * The flow's argument: the body decoded as JSON, as Laravel reads a
+     * JSON request (anything else is an empty payload).
+     *
+     * @return array<string, mixed>
+     */
+    private function decode(Request $request): array
+    {
+        /** @var array<string, mixed> $payload */
+        $payload = $request->json()->all();
+
+        return $payload;
+    }
+}

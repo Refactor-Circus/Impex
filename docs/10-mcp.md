@@ -4,24 +4,27 @@ The same operations over MCP as over HTTP. Both surfaces call one Action, so
 they cannot drift.
 
 ```php
-// config/impex.php — both transports ship disabled
+// config/impex.php
 'mcp' => [
     'web' => [
-        'enabled' => true,
+        'enabled' => filter_var(env('IMPEX_MCP_WEB_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
         'route' => 'mcp/impex',
-        'middleware' => ['auth:api'],
+        'middleware' => ['api', 'auth:api'],
     ],
     'local' => [
-        'enabled' => true,
+        'enabled' => filter_var(env('IMPEX_MCP_LOCAL_ENABLED', env('APP_ENV') === 'local'), FILTER_VALIDATE_BOOLEAN),
         'handle' => 'impex',
     ],
 ],
 ```
 
-**Add auth middleware to the web transport before enabling it.** The server
-triggers and cancels workflows and reads every recorded payload.
+The web transport is on by default at `/mcp/impex`, behind Passport's
+`auth:api`, the guard the HTTP API uses. Replace it to keep another guard, but
+**always keep an authentication middleware on the web transport**: the server
+triggers and cancels workflows and reads every recorded payload. The local
+transport (`php artisan mcp:start impex`) is on only while `APP_ENV` is `local`.
 
-With `impex.authorization` on, each tool acts as the authenticated user and
+With `impex.authorization.enabled` on, each tool acts as the authenticated user and
 checks the same policy ability as its HTTP endpoint; a denied call answers
 `Unauthorized.`. See [Ownership](08-ownership.md#authorizing-the-api).
 
@@ -51,6 +54,8 @@ name through `execute_tools`:
 | `detach-run-owner-tool` | Remove one |
 | `list-messages-tool` | The data-flow ledger |
 | `show-message-tool` | One message with headers and body preview |
+| `show-message-body-tool` | One message's full body, to edit before a replay (JSON only), or why it cannot be edited |
+| `replay-message-tool` | Replay a message through the path it took, unchanged or with an edited `body`. Answers with the new message |
 | `list-channels-tool` | Every channel, inbound and outbound, configured and stored. Never returns secrets. |
 | `show-channel-tool` | One channel by name |
 | `create-channel-tool` | Create a stored channel |

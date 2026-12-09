@@ -5,9 +5,9 @@
 'routes' => [
     'enabled' => true,
     'prefix' => 'impex',
-    'middleware' => ['api'],
+    'middleware' => ['api', 'auth:api'],
     'channel_middleware' => ['api'],
-    'subscriber_middleware' => ['api'],
+    'subscriber_middleware' => ['api', CheckToken::class], // Laravel\Passport\Http\Middleware\CheckToken
 ],
 ```
 
@@ -19,12 +19,15 @@ Three surfaces, three middleware stacks:
 | Inbound channels | `impex/channels/{channel}` and custom paths | `channel_middleware` | Upstreams, authenticated by signature |
 | Subscriber API | `impex/subscriber/` | `subscriber_middleware`, then `ResolveSubscriber` | Subscribers, authenticated as OAuth clients |
 
-**Add authentication middleware before exposing these.** The operator API
-triggers and cancels workflows and reads every payload that has crossed the
-boundary. Put your OAuth middleware on `subscriber_middleware`; see
-[Subscriptions](19-subscriptions.md#the-subscriber-api).
+**The operator API signs in with Passport by default** (`auth:api`, the `api`
+guard on the `passport` driver; see [Installation](01-installation.md#exposing-the-api)):
+it triggers and cancels workflows and reads every payload that has crossed the
+boundary, so a guest gets `401`. Replace `auth:api` in `middleware` to keep
+another guard. `subscriber_middleware` verifies the subscriber's bearer token
+with Passport's `CheckToken` by default; never reduce it to `['api']`, which
+verifies nothing. See [Subscriptions](19-subscriptions.md#the-subscriber-api).
 
-With `impex.authorization` on (the default), every operator call is also
+With `impex.authorization.enabled` on (the default), every operator call is also
 checked against the model policies in `impex.policies`: each user sees only the
 runs they own, owns the runs they start, and is refused anything their policy
 denies. See [Ownership](08-ownership.md#authorizing-the-api) for the ability
@@ -248,16 +251,55 @@ Filters: `direction`, `channel`, `run`, `since`, `until`, `cursor`, `per_page`.
       "signature_valid": true,
       "duration_ms": null,
       "error": null,
+      "replayed_from_id": null,
+      "replayed_by_type": null,
+      "replayed_by_id": null,
+      "body_edited": false,
       "occurred_at": "2026-08-17T09:14:02+00:00"
     }
   ]
 }
 ```
 
-`delivery_id` links an outbound row to the subscription delivery that sent it.
+`delivery_id` links an outbound row to the subscription delivery that sent it,
+and `replayed_from_id` a replay to the message it replays (filter with
+`?replayed_from={message}` to list a message's replays).
 The full body is never in a listing; read it with `Impex::body()`.
 
 ### `GET impex/messages/{message}`
+
+### `GET impex/messages/{message}/body`
+
+The full body, for an editor. `body` is set only when it can be edited;
+otherwise `reason` says why: `not_kept` (the channel's body policy),
+`artifact_missing`, `binary`, `not_json` (only a JSON body can be edited) or `too_large` (over `editable_max_bytes`).
+
+```json
+{
+  "data": {
+    "id": "01J9Z…",
+    "available": true,
+    "editable": true,
+    "reason": null,
+    "body": "{\"sku\":\"ABC-1\"}",
+    "bytes": 15,
+    "content_type": "application/json",
+    "editable_max_bytes": 1048576
+  }
+}
+```
+
+### `POST impex/messages/{message}/replay`
+
+Replays the message through the path it took: inbound, its channel's flow
+starts a new run; outbound, its channel's transport sends it again. Send
+`body` to replay an edited body, or nothing to replay it unchanged. Answers
+`201` with the new message, whose `replayed_from_id` names the original (which
+never changes) and, inbound, whose `run_id` is the new run. Needs
+`impex.messages.replay` for a failed message, `impex.messages.replay-any` for
+any other; a body that was not kept, an edit of a body that is not JSON, an
+edit over the editable limit or one that is not valid JSON is a `422`. See
+[Replaying a message](07-ledger.md#replaying-a-message).
 
 ## Channels
 
@@ -339,7 +381,13 @@ The response is the only one that carries a secret:
 ### `POST impex/channels/{channel}` — receiving
 
 The inbound endpoint, on `channel_middleware`. A configured channel with a
-`path` is also served there. See [The ledger](07-ledger.md#inbound-channels).
+`path` is also served there. It takes JSON only: `202` accepted, `403` a bad
+signature, `415` a content type other than `application/json`,
+`application/*+json` or `application/x-ndjson`, `422` a body that does not
+parse as its type, `503` its flow paused.
+Every answer but `404` records the request. See
+[The ledger](07-ledger.md#inbound-channels) and
+[Channels](18-channels.md#inbound).
 
 ## Streams
 
@@ -502,10 +550,12 @@ Same bodies and responses as the operator routes above. See
 ## Dashboard endpoints
 
 Three read endpoints give a UI such as [Atrium v2](11-dashboard.md) the
-figures it shows, so it never computes them itself. Each authorizes `viewAny`
-on `RunModel`: with `impex.authorization` on, a guest gets `401` and a user
-the policy refuses `403`, and every count, failure and search result covers
-only the runs the caller owns (and those runs' messages). With authorization
+figures it shows, so it never computes them itself. Stats and search
+authorize `viewAny` on `RunModel`, the settings summary `viewSettings`
+(`impex.settings.view`): with `impex.authorization.enabled` on, a guest gets `401` and
+a user the policy refuses `403`, and every count, failure and search result
+covers only the runs the caller owns (and those runs' messages) unless they
+hold `impex.runs.view`. With authorization
 off nothing is scoped. They only read, and have no MCP tools: agents use
 `list-runs-tool` and its filters.
 
@@ -622,7 +672,7 @@ const { data: hits } = await impex.GET('/search', { params: { query: { q: 'extra
 `operations` types are exported too. The package ships TypeScript source with
 no build step, and is not on an npm registry. Pin it as a git dependency on the
 Impex tag your host runs; npm cannot install a subfolder of a repository, so
-use pnpm (`github:refactor-circus/impex#v2.0.0&path:/client`) or Bun. See
+use pnpm (`github:refactor-circus/impex#v2.1.0&path:/client`) or Bun. See
 `client/README.md`.
 
 Both files are generated. After changing a route, request, Data or resource,
@@ -664,7 +714,7 @@ a finished run) answers `409` with its message:
 ```
 
 A record that does not exist answers `404` with `{ "message": "Not found." }`.
-A guest answers `401` while `impex.authorization` is on; a signed-in user the
+A guest answers `401` while `impex.authorization.enabled` is on; a signed-in user the
 policy refuses, `403`.
 
 Validation failures return `422` in Laravel's standard shape:
@@ -690,6 +740,7 @@ Every route is named, so you can `route()` them from your own code.
 | `POST runs/{run}/signals` | `impex.runs.signals.store` |
 | `GET`, `POST`, `DELETE runs/{run}/owners…` | `impex.runs.owners.index`, `.store`, `.destroy` |
 | `GET messages`, `GET messages/{message}` | `impex.messages.index`, `impex.messages.show` |
+| `GET messages/{message}/body`, `POST messages/{message}/replay` | `impex.messages.body.show`, `impex.messages.replay` |
 | `GET channels`, `POST channels` | `impex.channels.index`, `impex.channels.store` |
 | `GET`, `PATCH`, `DELETE channels/{…}` | `impex.channels.show`, `.update`, `.destroy` |
 | `POST channels/{channel}/rotate-secret` | `impex.channels.rotate-secret` |

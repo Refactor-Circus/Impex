@@ -273,6 +273,8 @@ it('proves redelivery does not repeat a side effect', function (): void {
 });
 
 it('exposes version, deadline and wait over the API', function (): void {
+    signInToApi();
+
     $this->postJson('/impex/flows/versioned/runs', ['version' => 'v1', 'expires_in' => 600, 'wait' => true])
         ->assertStatus(202)
         ->assertJsonPath('data.version', 'v1')

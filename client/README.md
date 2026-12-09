@@ -54,7 +54,7 @@ pnpm (or Bun):
 ```json
 {
   "dependencies": {
-    "@refactor-circus/impex-client": "github:refactor-circus/impex#v2.0.0&path:/client"
+    "@refactor-circus/impex-client": "github:refactor-circus/impex#v2.1.0&path:/client"
   }
 }
 ```
