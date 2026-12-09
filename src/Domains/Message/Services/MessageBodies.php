@@ -6,6 +6,7 @@ namespace RefactorCircus\Impex\Domains\Message\Services;
 
 use Illuminate\Contracts\Config\Repository as Config;
 use RefactorCircus\Impex\Domains\Artifact\Exceptions\PayloadException;
+use RefactorCircus\Impex\Domains\Channel\Support\JsonStreamValidator;
 use RefactorCircus\Impex\Domains\Message\Data\MessageBody;
 use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
 
@@ -32,7 +33,8 @@ final class MessageBodies
             unavailable: $unavailable,
             binary: $message->body_encoding === 'base64',
             contentType: $contentType,
-            json: $content !== null && json_validate($content),
+            json: $content !== null && (json_validate($content) || JsonStreamValidator::isNdjson($content)),
+            ndjson: $content !== null && ! json_validate($content) && JsonStreamValidator::isNdjson($content),
             bytes: $content === null ? $message->bytes : strlen($content),
             editableMaxBytes: $this->editableMaxBytes(),
         );

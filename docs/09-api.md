@@ -382,8 +382,9 @@ The response is the only one that carries a secret:
 
 The inbound endpoint, on `channel_middleware`. A configured channel with a
 `path` is also served there. It takes JSON only: `202` accepted, `403` a bad
-signature, `415` a content type other than `application/json` or
-`application/*+json`, `422` a body that does not parse, `503` its flow paused.
+signature, `415` a content type other than `application/json`,
+`application/*+json` or `application/x-ndjson`, `422` a body that does not
+parse as its type, `503` its flow paused.
 Every answer but `404` records the request. See
 [The ledger](07-ledger.md#inbound-channels) and
 [Channels](18-channels.md#inbound).

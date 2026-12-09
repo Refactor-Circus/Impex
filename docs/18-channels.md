@@ -6,10 +6,11 @@ the [ledger](07-ledger.md) under the channel's name. That is what makes Impex
 the application's I/O gateway rather than a log you remember to write to.
 
 **Every channel carries JSON only**, whatever its transport. An inbound
-request whose content type is not `application/json` (or `application/*+json`)
-is a `415`, and one whose body does not parse a `422`; an outbound payload
-that is not valid JSON throws `NonJsonPayloadException` before anything
-leaves. A mail channel is no exception: it sends a JSON payload, which its
+request whose content type is not `application/json`, `application/*+json` or
+`application/x-ndjson` is a `415`, and one whose body does not parse as its
+type a `422`; an outbound payload that is not valid JSON throws
+`NonJsonPayloadException` before anything leaves, and a streamed one is
+checked as it is written ([Streaming](#streaming)). A mail channel is no exception: it sends a JSON payload, which its
 [mail handler](#mail-handlers) turns into the mail. There is no setting to turn
 this off.
 
@@ -80,9 +81,10 @@ than a name nobody configured.
 
 A request is checked in this order, and recorded in the ledger whatever the
 answer: a bad signature is a `403`; a content type other than
-`application/json` or `application/*+json` (parameters such as `charset`
-allowed) is a `415`; a body that does not parse as JSON, an empty one
-included, is a `422`. A `415` or `422` is recorded as failed, with its error,
+`application/json`, `application/*+json` or `application/x-ndjson`
+(parameters such as `charset` allowed) is a `415`; a body that does not parse
+as its type (an empty one, or an NDJSON line that is not a JSON value,
+included) is a `422`. A `415` or `422` is recorded as failed, with its error,
 starts no flow, and keeps no idempotency key, so the sender's corrected retry
 is not taken for a duplicate.
 
@@ -117,6 +119,7 @@ $receipt = Impex::send('carrier-api', ['zip' => '90210']);            // an arra
 $receipt = Impex::send('carrier-api', $json);                          // a string must be JSON
 $receipt = Impex::send('ops-mail', ['sku' => $sku, 'left' => 3]);      // built by the mail handler
 $receipt = Impex::send('partner-drop', new OutboundMessage(body: $json, id: 'catalogue'));
+$receipt = Impex::send('partner-drop', new OutboundMessage(stream: $handle, headers: ['Content-Type' => 'application/x-ndjson']));
 ```
 
 `Impex::send()` resolves the channel, picks its transport, sends, and records
@@ -147,7 +150,8 @@ serve several paths of the same upstream.
 
 | Field | Meaning |
 |---|---|
-| `body` | The JSON payload, exactly as sent. Anything else is refused. |
+| `body` | The JSON payload, exactly as sent. Anything else is refused. With `Content-Type: application/x-ndjson`, NDJSON. |
+| `stream` | A resource or PSR-7 stream, for a payload too large to hold: one JSON document, or NDJSON with `Content-Type: application/x-ndjson`. Checked as it is written. See [Streaming](#streaming). |
 | `headers` | Added to the channel's `options.headers`. Without a `Content-Type`, `application/json` is sent. |
 | `endpoint` | A URL, a path on the disk, or mail recipients. |
 | `method` | HTTP method. |
@@ -194,6 +198,38 @@ and `impex.outbound.connect_timeout` (3). With `gzip` true a body is compressed
 and sent with `Content-Encoding: gzip`.
 
 A file channel records the endpoint as `{disk}://{path}`.
+
+### Streaming
+
+A payload too large to hold in memory, a feed of a million products, say,
+goes as `stream`: a resource or a PSR-7 stream. It must still be JSON: one
+document (`Content-Type: application/json`, the default), or NDJSON, one JSON
+value per line (`Content-Type: application/x-ndjson`). Any other content type
+throws `NonJsonPayloadException` before anything is sent.
+
+The stream is checked as the transport reads it, without being held:
+
+- NDJSON is checked line by line, each with `json_validate()`; blank lines are
+  skipped and at least one value is required.
+- A document goes through a small incremental syntax checker (`Support\JsonStreamValidator`):
+  the brackets that are open, what may come next, and the token cut by a
+  chunk boundary. It ends only on a complete document.
+- Every byte must be UTF-8.
+
+The first invalid byte stops the send: the HTTP upload (chunked) is aborted,
+and the receipt fails with an error naming the reason and its byte `offset`,
+which the ledger records too. A file channel writes the stream to a
+temporary path beside the target and moves it into place only once all of it
+was JSON, so a partner never reads half a file. The mail transport reads a
+stream whole before its handler builds the mail.
+
+As it is read, the stream is hashed and spooled to a temp file (in memory up
+to 4MB), so the ledger keeps its size and sha256 as for any body, and keeps
+the body itself by the channel's body policy: in the row up to the artifact
+threshold, otherwise copied from the spool to the artifact disk without being
+held. A streamed message kept that way replays unchanged (its body is sent
+whole). An NDJSON body cannot be edited; a JSON document can, within the
+editing limits.
 
 ### Mail handlers
 

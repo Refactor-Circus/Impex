@@ -1310,7 +1310,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         /** @constant */
-                        message: "This channel accepts JSON only. Send the payload with Content-Type: application/json.";
+                        message: "This channel accepts JSON only. Send the payload with Content-Type: application/json (or application/x-ndjson).";
                         message_id: unknown;
                     };
                 };
@@ -1661,10 +1661,10 @@ export interface operations {
                             /** @description Whether the body can be edited before a replay. */
                             editable: boolean;
                             /**
-                             * @description Why the body cannot be edited: not_kept (the channel's body policy), artifact_missing (pruned), binary, not_json (only a JSON body can be edited), or too_large (over editable_max_bytes). Null when it can; a body that cannot be edited can still be replayed unchanged.
+                             * @description Why the body cannot be edited: not_kept (the channel's body policy), artifact_missing (pruned), binary, not_json (it cannot be replayed either: channels carry JSON only), ndjson (one JSON value per line: it replays unchanged, but cannot be edited), or too_large (over editable_max_bytes). Null when it can; a body that cannot be edited can still be replayed unchanged.
                              * @enum {string|null}
                              */
-                            reason: "not_kept" | "artifact_missing" | "binary" | "not_json" | "too_large" | null;
+                            reason: "not_kept" | "artifact_missing" | "binary" | "not_json" | "ndjson" | "too_large" | null;
                             /** @description The body exactly as it crossed, when it can be edited. */
                             body: string | null;
                             bytes: number;

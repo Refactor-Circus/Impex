@@ -18,6 +18,8 @@ final readonly class MessageBody
 
     public const string NOT_JSON = 'not_json';
 
+    public const string NDJSON = 'ndjson';
+
     public const string TOO_LARGE = 'too_large';
 
     /**
@@ -34,6 +36,8 @@ final readonly class MessageBody
         public ?string $contentType,
         /** Whether the body parses as JSON, as everything a channel carries must. */
         public bool $json,
+        /** Whether it is NDJSON (one JSON value per line) rather than one document; it replays, but the editor cannot show it. */
+        public bool $ndjson,
         public int $bytes,
         public int $editableMaxBytes,
     ) {}
@@ -61,6 +65,7 @@ final readonly class MessageBody
             $this->unavailable !== null => $this->unavailable,
             $this->binary => self::BINARY,
             ! $this->json => self::NOT_JSON,
+            $this->ndjson => self::NDJSON,
             $this->bytes > $this->editableMaxBytes => self::TOO_LARGE,
             default => null,
         };

@@ -12,6 +12,7 @@ use RefactorCircus\Impex\Domains\Artifact\Enums\ArtifactKind;
 use RefactorCircus\Impex\Domains\Artifact\Services\PayloadStore;
 use RefactorCircus\Impex\Domains\Channel\Enums\BodyPolicy;
 use RefactorCircus\Impex\Domains\Channel\Services\ChannelRegistry;
+use RefactorCircus\Impex\Domains\Message\Data\StreamedBody;
 use RefactorCircus\Impex\Domains\Message\Enums\Direction;
 use RefactorCircus\Impex\Domains\Message\Events\MessageRecorded;
 use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
@@ -49,6 +50,9 @@ final class MessageRecorder
      * @param  BodyPolicy|null  $policy  Null uses the channel's own.
      * @param  int|null  $bytes  The size of a body too large to pass in, such
      *                           as a streamed feed.
+     * @param  StreamedBody|null  $streamed  A body sent as a stream: its size
+     *                                       and sha256 are recorded, and it is
+     *                                       kept (from its spool) as any body.
      */
     public function record(
         Direction $direction,
@@ -68,12 +72,14 @@ final class MessageRecorder
         ?BodyPolicy $policy = null,
         ?string $deliveryId = null,
         ?int $bytes = null,
+        ?StreamedBody $streamed = null,
     ): MessageModel {
         $body ??= '';
+        $size = $bytes ?? ($streamed === null ? strlen($body) : $streamed->bytes);
         $id = (new MessageModel)->newUniqueId();
         $now = Carbon::now();
         $failed = $error !== null || ($statusCode !== null && $statusCode >= 400);
-        $keep = $body !== '' && ($policy ?? $this->channels->bodyPolicy($channel))->keeps($failed);
+        $keep = ($body !== '' || ($streamed !== null && $streamed->bytes > 0)) && ($policy ?? $this->channels->bodyPolicy($channel))->keeps($failed);
 
         $row = [
             'id' => $id,
@@ -91,8 +97,8 @@ final class MessageRecorder
             'body_artifact_id' => null,
             'body_preview' => null,
             'body_encoding' => 'utf8',
-            'body_sha256' => $body === '' ? null : hash('sha256', $body),
-            'bytes' => $bytes ?? strlen($body),
+            'body_sha256' => $streamed === null ? ($body === '' ? null : hash('sha256', $body)) : $streamed->sha256,
+            'bytes' => $size,
             'signature_valid' => $signatureValid,
             'duration_ms' => $durationMs,
             'error' => $error === null ? null : $this->json($error),
@@ -107,7 +113,7 @@ final class MessageRecorder
         ];
 
         if ($keep) {
-            $row = [...$row, ...$this->storeBody($body, $id, $runId)];
+            $row = [...$row, ...($streamed === null ? $this->storeBody($body, $id, $runId) : $this->storeStreamed($streamed, $id, $runId))];
         }
 
         $query = $this->db->table(Tables::name('messages'));
@@ -211,6 +217,32 @@ final class MessageRecorder
         $artifact = $this->payloads->put($stored, ArtifactKind::Payload, ['run_id' => $runId, 'message_id' => $id]);
 
         return [...$columns, 'body_artifact_id' => $artifact['artifact_id']];
+    }
+
+    /**
+     * A streamed body: read back whole when it fits in the row, otherwise
+     * copied from its spool to an artifact without being held.
+     *
+     * @return array<string, string|null>
+     */
+    private function storeStreamed(StreamedBody $streamed, string $id, ?string $runId): array
+    {
+        rewind($streamed->spool);
+
+        if ($streamed->bytes <= $this->payloads->threshold()) {
+            return $this->storeBody((string) stream_get_contents($streamed->spool), $id, $runId);
+        }
+
+        /** @var int $length */
+        $length = $this->config->get('impex.messages.preview_bytes', 2048);
+        $head = (string) fread($streamed->spool, max(1, $length + 4));
+        rewind($streamed->spool);
+
+        return [
+            'body_encoding' => 'utf8',
+            'body_preview' => $this->preview(mb_check_encoding($head, 'UTF-8') ? $head : mb_strcut($head, 0, strlen($head), 'UTF-8')),
+            'body_artifact_id' => $this->payloads->putStream($streamed->spool, ArtifactKind::Payload, ['run_id' => $runId, 'message_id' => $id]),
+        ];
     }
 
     private function preview(string $body): string

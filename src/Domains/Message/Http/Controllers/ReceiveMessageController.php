@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use RefactorCircus\Impex\Domains\Channel\Contracts\SignatureValidator;
 use RefactorCircus\Impex\Domains\Channel\Services\ChannelRegistry;
+use RefactorCircus\Impex\Domains\Channel\Support\JsonStreamValidator;
 use RefactorCircus\Impex\Domains\Flow\Exceptions\DisabledFlowException;
 use RefactorCircus\Impex\Domains\Message\Enums\Direction;
 use RefactorCircus\Impex\Domains\Message\Services\InboundProcessor;
@@ -22,9 +23,10 @@ use RefactorCircus\Impex\Domains\Run\Models\RunModel;
  * rejects is still evidence of what an upstream sent, and that is exactly
  * what the ledger is for.
  *
- * Channels take JSON only: a content type other than application/json or
- * application/*+json is a 415, and a JSON content type whose body does not
- * parse (an empty one included) a 422. Both are recorded as failed and start
+ * Channels take JSON only: a content type other than application/json,
+ * application/*+json or application/x-ndjson is a 415, and a body that does
+ * not parse as its type (an empty one, or an NDJSON line that is not JSON,
+ * included) a 422. Both are recorded as failed and start
  * no flow.
  *
  * The response is immediate: the flow is queued, never run inline, so the
@@ -32,7 +34,7 @@ use RefactorCircus\Impex\Domains\Run\Models\RunModel;
  */
 final class ReceiveMessageController
 {
-    private const string UNSUPPORTED_TYPE = 'This channel accepts JSON only. Send the payload with Content-Type: application/json.';
+    private const string UNSUPPORTED_TYPE = 'This channel accepts JSON only. Send the payload with Content-Type: application/json (or application/x-ndjson).';
 
     private const string INVALID_JSON = 'The payload is not valid JSON.';
 
@@ -123,17 +125,13 @@ final class ReceiveMessageController
      */
     private static function refusal(Request $request): ?int
     {
-        $type = strtolower(trim(explode(';', (string) $request->headers->get('Content-Type', ''))[0]));
+        $kind = JsonStreamValidator::kind($request->headers->get('Content-Type'));
 
-        if ($type !== 'application/json' && preg_match('#^application/[a-z0-9.+-]+\+json$#', $type) !== 1) {
+        if ($kind === null) {
             return 415;
         }
 
-        if (! json_validate($request->getContent())) {
-            return 422;
-        }
-
-        return null;
+        return JsonStreamValidator::accepts($request->getContent(), $kind) ? null : 422;
     }
 
     private function idempotencyKey(Request $request, ?string $header): ?string

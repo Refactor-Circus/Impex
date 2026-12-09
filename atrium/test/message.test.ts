@@ -278,6 +278,15 @@ describe('impex.message', () => {
         expect(wrapper.find('[data-testid="impex-message-not-editable"]').text()).toContain('channels carry JSON only')
       })
 
+      it('retries an NDJSON body unchanged, without offering to edit it', async () => {
+        mockPackageApi('impex', routes({ 'GET /messages/{message}/body': { data: { ...messageBody, editable: false, reason: 'ndjson', body: null, content_type: 'application/x-ndjson' } } }))
+        const wrapper = await mountImpexPage(MessagePage, '/impex/messages/msg-1')
+
+        expect(wrapper.find('[data-testid="impex-message-edit"]').exists()).toBe(false)
+        expect(wrapper.find('[data-testid="impex-message-retry"]').exists()).toBe(true)
+        expect(wrapper.find('[data-testid="impex-message-not-editable"]').text()).toContain('NDJSON')
+      })
+
       it('offers no editing for a JSON body too large for the form', async () => {
         mockPackageApi('impex', routes({ 'GET /messages/{message}/body': { data: { ...messageBody, body: JSON.stringify(Array.from({ length: 6000 }, (_, n) => n)) } } }))
         const wrapper = await mountImpexPage(MessagePage, '/impex/messages/msg-1')

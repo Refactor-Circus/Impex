@@ -142,6 +142,10 @@ final class ReplayMessageAction
      */
     private function checkEdit(MessageBody $original, string $body): void
     {
+        if ($original->ndjson) {
+            throw ValidationException::withMessages(['body' => 'An NDJSON body cannot be edited; replay it unchanged.']);
+        }
+
         if (strlen($body) > $original->editableMaxBytes) {
             throw ValidationException::withMessages(['body' => sprintf('The edited body is %d bytes, over the %d-byte limit for editing.', strlen($body), $original->editableMaxBytes)]);
         }
@@ -186,7 +190,11 @@ final class ReplayMessageAction
     {
         $receipt = $this->sender->send($channel, new OutboundMessage(
             body: $body,
-            headers: $original->contentType === null ? [] : ['Content-Type' => $original->contentType],
+            headers: match (true) {
+                $original->ndjson => ['Content-Type' => 'application/x-ndjson'],
+                $original->contentType === null => [],
+                default => ['Content-Type' => $original->contentType],
+            },
             endpoint: $this->endpoint($message),
             method: $message->method,
             links: ['run_id' => $message->run_id, 'step_id' => $message->step_id],

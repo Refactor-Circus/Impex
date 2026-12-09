@@ -224,7 +224,8 @@
         "binary": "This body is binary, not JSON, and channels carry JSON only, so it cannot be retried.",
         "too_large": "This body is over the limit for editing. You can still retry it unchanged.",
         "not_json": "This body is not JSON, and channels carry JSON only, so it cannot be retried.",
-        "too_complex": "This body has more fields than the editor can show. You can still retry it unchanged."
+        "too_complex": "This body has more fields than the editor can show. You can still retry it unchanged.",
+        "ndjson": "This body is NDJSON (one JSON value per line), which the editor cannot show. You can still retry it unchanged."
       },
       "review": "Review changes",
       "back": "Back to editing",

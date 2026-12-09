@@ -7,10 +7,13 @@ namespace RefactorCircus\Impex\Domains\Channel\Data;
 use JsonException;
 
 /**
- * One thing to send through an outbound channel: a JSON payload.
+ * One thing to send through an outbound channel: a JSON payload, whole or
+ * streamed.
  *
  * Every channel carries JSON only, whatever its transport; ChannelSender
- * refuses anything else before it leaves. The channel supplies where and how;
+ * refuses a body that is not JSON before it leaves, and checks a stream
+ * (one JSON document, or NDJSON with Content-Type: application/x-ndjson) as
+ * it is sent. The channel supplies where and how;
  * the message supplies what. Anything set here wins over the channel's
  * options, so one channel can serve calls to several paths of the same
  * upstream.
@@ -19,6 +22,8 @@ final readonly class OutboundMessage
 {
     /**
      * @param  string|null  $body  The JSON payload, exactly as it is sent.
+     * @param  mixed  $stream  A payload too large to hold in memory: a
+     *                         resource or a PSR-7 stream of JSON or NDJSON.
      * @param  array<string, string>  $headers
      * @param  string|null  $endpoint  A URL, a path on the channel's disk, or
      *                                 the recipients of a mail channel.
@@ -26,6 +31,7 @@ final readonly class OutboundMessage
      */
     public function __construct(
         public ?string $body = null,
+        public mixed $stream = null,
         public array $headers = [],
         public ?string $endpoint = null,
         public ?string $method = null,
@@ -64,38 +70,35 @@ final readonly class OutboundMessage
     }
 
     /**
-     * The same message with a content type: application/json, unless it
-     * already names one (in any case).
+     * The Content-Type header the message names, in any case, or null.
      */
-    public function withJsonContentType(): self
+    public function contentType(): ?string
     {
-        foreach (array_keys($this->headers) as $name) {
+        foreach ($this->headers as $name => $value) {
             if (strtolower($name) === 'content-type') {
-                return $this;
+                return $value;
             }
         }
 
+        return null;
+    }
+
+    /**
+     * The same message with a content type (application/json unless it
+     * names one) and, for a streamed one, the stream as it is sent.
+     */
+    public function prepared(mixed $stream = null): self
+    {
         return new self(
             body: $this->body,
-            headers: ['Content-Type' => 'application/json', ...$this->headers],
+            stream: $stream ?? $this->stream,
+            headers: $this->contentType() === null ? ['Content-Type' => 'application/json', ...$this->headers] : $this->headers,
             endpoint: $this->endpoint,
             method: $this->method,
             id: $this->id,
             idempotencyKey: $this->idempotencyKey,
             links: $this->links,
         );
-    }
-
-    /**
-     * The payload, decoded: the array a mail handler builds from.
-     *
-     * @return array<int|string, mixed>
-     */
-    public function payload(): array
-    {
-        $payload = json_decode((string) $this->body, true);
-
-        return is_array($payload) ? $payload : ['value' => $payload];
     }
 
     public function link(string $key): ?string

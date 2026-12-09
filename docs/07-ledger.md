@@ -25,7 +25,8 @@ only `MessageRecorded` does, carrying the new row's id.
 | Up to `impex.artifacts.inline_threshold` | Whole, in the row's `body` column |
 | Larger | The artifact disk, referenced by `body_artifact_id`, so a 40MB supplier feed does not land in a column |
 | Binary (not valid UTF-8) | Base64'd first, with `body_encoding: base64` — a text column and the artifact's JSON envelope both need valid UTF-8 |
-| A stream, or an outbound HTTP body above `impex.messages.max_recorded_bytes` or that cannot be rewound | Not kept: recorded by size alone, so recording never holds a whole feed in memory |
+| A channel send's `stream` | Spooled as it is sent, then kept like any body (in the row or as an artifact, by the body policy) without being held in memory; its size and sha256 are always kept |
+| An `Impex::http()` request body above `impex.messages.max_recorded_bytes` or that cannot be rewound | Not kept: recorded by size alone, so recording never holds a whole feed in memory |
 
 `body_preview` keeps the first `impex.messages.preview_bytes` of a text body
 for list views. `body_sha256` and `bytes` are kept **whatever happens to the

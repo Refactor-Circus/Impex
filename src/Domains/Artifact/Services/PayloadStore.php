@@ -11,6 +11,7 @@ use Illuminate\Support\Str;
 use RefactorCircus\Impex\Domains\Artifact\Enums\ArtifactKind;
 use RefactorCircus\Impex\Domains\Artifact\Exceptions\PayloadException;
 use RefactorCircus\Impex\Domains\Artifact\Models\ArtifactModel;
+use RuntimeException;
 use Throwable;
 
 /**
@@ -71,6 +72,77 @@ final class PayloadStore
         ]);
 
         return ['inline' => null, 'artifact_id' => $artifact->getKey()];
+    }
+
+    /**
+     * Store a large string read from a stream as an artifact, without
+     * holding it: encoded chunk by chunk, exactly as put() would encode it,
+     * so get() reads it back the same way.
+     *
+     * @param  resource  $source  Read from where it stands to its end.
+     * @param  array<string, string|null>  $links
+     */
+    public function putStream(mixed $source, ArtifactKind $kind = ArtifactKind::Payload, array $links = []): string
+    {
+        $encoded = fopen('php://temp/maxmemory:'.(4 * 1024 * 1024), 'w+b');
+
+        if ($encoded === false) {
+            throw PayloadException::notSerializable(new RuntimeException('Impex could not open a temp stream to encode the payload.'));
+        }
+
+        $hash = hash_init('sha256');
+        $bytes = 0;
+        $carry = '';
+
+        $write = function (string $data) use ($encoded, $hash, &$bytes): void {
+            fwrite($encoded, $data);
+            hash_update($hash, $data);
+            $bytes += strlen($data);
+        };
+
+        $write('{"value":"');
+
+        while (! feof($source)) {
+            $read = fread($source, 65536);
+
+            if ($read === false || $read === '') {
+                break;
+            }
+
+            $buffer = $carry.$read;
+            // A character cut by the chunk boundary waits for the next chunk.
+            $whole = mb_strcut($buffer, 0, strlen($buffer), 'UTF-8');
+            $carry = substr($buffer, strlen($whole));
+            $write(substr((string) json_encode($whole, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE), 1, -1));
+        }
+
+        if ($carry !== '') {
+            $write(substr((string) json_encode($carry, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE), 1, -1));
+        }
+
+        $write('"}');
+        rewind($encoded);
+
+        $disk = $this->disk();
+        $path = $this->path($kind);
+
+        $this->filesystem->disk($disk)->writeStream($path, $encoded);
+        fclose($encoded);
+
+        $artifact = ArtifactModel::query()->create([
+            'disk' => $disk,
+            'path' => $path,
+            'kind' => $kind,
+            'mime' => 'application/json',
+            'bytes' => $bytes,
+            'checksum' => hash_final($hash),
+            'run_id' => $links['run_id'] ?? null,
+            'step_id' => $links['step_id'] ?? null,
+            'message_id' => $links['message_id'] ?? null,
+            'expires_at' => $this->expiry(),
+        ]);
+
+        return (string) $artifact->getKey();
     }
 
     /**

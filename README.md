@@ -366,11 +366,14 @@ $receipt->successful; // a 500 or a timeout is a failed receipt, not an exceptio
 ```
 
 Every channel carries JSON only, whatever its transport. Inbound, a request
-whose content type is not `application/json` (or `application/*+json`) is a
-`415` and a body that does not parse a `422`, both recorded as failed and
-starting no flow. Outbound, a payload that is not valid JSON throws
-`NonJsonPayloadException` before anything leaves, and one without a content
-type is sent as `application/json`. A mail channel sends a JSON payload too:
+whose content type is not `application/json`, `application/*+json` or
+`application/x-ndjson` is a `415` and a body that does not parse as its type a
+`422`, both recorded as failed and starting no flow. Outbound, a payload that
+is not valid JSON throws `NonJsonPayloadException` before anything leaves, and
+one without a content type is sent as `application/json`. A payload too large
+to hold goes as a `stream` of JSON or NDJSON, checked as it is written: the
+first invalid byte fails the send with its offset, and a file drop is moved
+into place only once all of it was JSON. A mail channel sends a JSON payload too:
 its `options.handler`, a `MailHandler`, builds the Mailable from it
 (`DefaultMailHandler` when unset), and the ledger records the payload, so a
 mail can be replayed. See [Channels](docs/18-channels.md#mail-handlers).

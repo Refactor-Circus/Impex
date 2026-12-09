@@ -15,7 +15,9 @@ use RefactorCircus\Impex\Domains\Channel\Data\ChannelConfig;
 use RefactorCircus\Impex\Domains\Channel\Data\OutboundMessage;
 use RefactorCircus\Impex\Domains\Channel\Data\Receipt;
 use RefactorCircus\Impex\Domains\Channel\Exceptions\ChannelUnavailableException;
+use RefactorCircus\Impex\Domains\Channel\Exceptions\NonJsonPayloadException;
 use RefactorCircus\Impex\Domains\Channel\Support\EndpointGuard;
+use RefactorCircus\Impex\Domains\Channel\Support\ValidatingStream;
 use RefactorCircus\Impex\Domains\Message\Enums\Direction;
 use RefactorCircus\Impex\Domains\Message\Services\MessageRecorder;
 use Throwable;
@@ -54,8 +56,9 @@ final class HttpTransport implements Transport
         $headers = [...$headers, ...$this->signature($channel, $id, $body)];
 
         $wire = $body;
+        $stream = $message->stream instanceof ValidatingStream ? $message->stream : null;
 
-        if ($body !== '' && $channel->option('gzip') === true) {
+        if ($stream === null && $body !== '' && $channel->option('gzip') === true) {
             $wire = (string) gzencode($body);
             $headers['Content-Encoding'] = 'gzip';
         }
@@ -78,7 +81,7 @@ final class HttpTransport implements Transport
             }
 
             $contentType = $headers['Content-Type'] ?? 'application/json';
-            $request = $request->withBody($wire, $contentType);
+            $request = $request->withBody($stream ?? $wire, $contentType);
 
             $answer = $request->send($method, $url);
             $status = $answer->status();
@@ -91,6 +94,16 @@ final class HttpTransport implements Transport
             // An unsafe endpoint lands here too: recorded, and a failed
             // receipt, like any other send that could not go out.
             $error = ['message' => $e->getMessage(), 'class' => $e::class];
+        }
+
+        // A streamed body is read to its end even when the other side
+        // stopped early, so it is checked, hashed and kept whole. Invalid
+        // JSON part way through aborted the upload; that is the error.
+        $stream?->drain();
+        $failure = $stream?->failure();
+
+        if ($failure !== null) {
+            $error = ['message' => $failure->getMessage(), 'class' => NonJsonPayloadException::class, 'offset' => $failure->offset];
         }
 
         $recorded = $this->recorder->record(
@@ -107,6 +120,7 @@ final class HttpTransport implements Transport
             durationMs: (int) round((microtime(true) - $startedAt) * 1000),
             error: $error,
             deliveryId: $message->link('delivery_id'),
+            streamed: $stream?->recorded(),
         );
 
         return new Receipt(

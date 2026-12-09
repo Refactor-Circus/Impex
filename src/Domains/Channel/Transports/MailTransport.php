@@ -14,7 +14,9 @@ use RefactorCircus\Impex\Domains\Channel\Data\ChannelConfig;
 use RefactorCircus\Impex\Domains\Channel\Data\OutboundMessage;
 use RefactorCircus\Impex\Domains\Channel\Data\Receipt;
 use RefactorCircus\Impex\Domains\Channel\Exceptions\ChannelUnavailableException;
+use RefactorCircus\Impex\Domains\Channel\Exceptions\NonJsonPayloadException;
 use RefactorCircus\Impex\Domains\Channel\Mail\DefaultMailHandler;
+use RefactorCircus\Impex\Domains\Channel\Support\ValidatingStream;
 use RefactorCircus\Impex\Domains\Message\Enums\Direction;
 use RefactorCircus\Impex\Domains\Message\Services\MessageRecorder;
 use Symfony\Component\Mime\Address;
@@ -49,8 +51,14 @@ final class MailTransport implements Transport
         $error = null;
         $headers = ['content-type' => 'application/json'];
 
+        $body = $message->body;
+
         try {
-            $mailable = $this->handler($channel)->build($message->payload(), $channel);
+            if ($message->stream instanceof ValidatingStream) {
+                $body = $message->stream->getContents();
+            }
+
+            $mailable = $this->handler($channel)->build($this->payload((string) $body), $channel);
 
             if ($to === [] && ! ($mailable instanceof Mailable && $mailable->to !== [])) {
                 throw ChannelUnavailableException::missingOption($channel->name, 'to');
@@ -58,6 +66,8 @@ final class MailTransport implements Transport
 
             $sent = $to === [] ? $mailer->send($mailable) : $mailer->to($to)->send($mailable);
             $headers = [...$headers, ...$this->mailHeaders($sent)];
+        } catch (NonJsonPayloadException $e) {
+            $error = ['message' => $e->getMessage(), 'class' => $e::class, 'offset' => $e->offset];
         } catch (Throwable $e) {
             $error = ['message' => $e->getMessage(), 'class' => $e::class];
         }
@@ -67,13 +77,14 @@ final class MailTransport implements Transport
             channel: $channel->name,
             transport: 'mail',
             endpoint: 'mailto:'.implode(',', $to),
-            body: $message->body,
+            body: $message->stream instanceof ValidatingStream ? null : $body,
             headers: $this->recorder->filterHeaders($headers, $channel->storeHeaders),
             runId: $message->link('run_id'),
             stepId: $message->link('step_id'),
             durationMs: (int) round((microtime(true) - $startedAt) * 1000),
             error: $error,
             deliveryId: $message->link('delivery_id'),
+            streamed: $message->stream instanceof ValidatingStream ? $message->stream->recorded() : null,
         );
 
         return new Receipt(
@@ -103,6 +114,25 @@ final class MailTransport implements Transport
         }
 
         return $this->container->make($class);
+    }
+
+    /**
+     * The payload a handler builds from: the JSON document decoded, or for
+     * NDJSON the list of its values.
+     *
+     * @return array<int|string, mixed>
+     */
+    private function payload(string $body): array
+    {
+        if (json_validate($body)) {
+            $payload = json_decode($body, true);
+
+            return is_array($payload) ? $payload : ['value' => $payload];
+        }
+
+        $lines = array_filter(array_map(trim(...), explode("\n", $body)), fn (string $line): bool => $line !== '');
+
+        return array_values(array_map(fn (string $line): mixed => json_decode($line, true), $lines));
     }
 
     /**

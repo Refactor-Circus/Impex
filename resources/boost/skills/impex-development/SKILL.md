@@ -306,9 +306,13 @@ Impex::send('ops-mail', ['sku' => $sku]);                         // mail, built
 Impex::send('partner-sftp', new OutboundMessage(body: $json));    // file (.json)
 ```
 
-Every channel carries JSON only. Inbound, a non-JSON content type is a `415`
-and a body that does not parse a `422`; outbound, a payload that is not valid
-JSON throws `NonJsonPayloadException` before it leaves. A mail channel names a
+Every channel carries JSON only. Inbound, a content type other than JSON or
+`application/x-ndjson` is a `415` and a body that does not parse a `422`;
+outbound, a payload that is not valid JSON throws `NonJsonPayloadException`
+before it leaves. A large payload goes as
+`new OutboundMessage(stream: $handle, headers: ['Content-Type' => 'application/x-ndjson'])`
+(or a streamed JSON document): it is checked as it is written, and the first
+invalid byte fails the send with its offset. A mail channel names a
 `MailHandler` in `options.handler` (`build(array $payload, ChannelConfig $channel): Mailable`),
 which builds the mail from the payload; the ledger records the payload, so a
 mail replays through the handler. Never send CSV, XML or a Mailable through

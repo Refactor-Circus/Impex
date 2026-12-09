@@ -32,8 +32,8 @@ final class MessageBodyResource extends JsonResource
             'id' => $schema->string()->description('The message id.')->required(),
             'available' => $schema->boolean()->description('Whether the ledger still has the body, so the message can be replayed.')->required(),
             'editable' => $schema->boolean()->description('Whether the body can be edited before a replay.')->required(),
-            'reason' => $schema->string()->enum([MessageBody::NOT_KEPT, MessageBody::ARTIFACT_MISSING, MessageBody::BINARY, MessageBody::NOT_JSON, MessageBody::TOO_LARGE, null])->nullable()
-                ->description('Why the body cannot be edited: not_kept (the channel\'s body policy), artifact_missing (pruned), binary, not_json (only a JSON body can be edited), or too_large (over editable_max_bytes). Null when it can; a body that cannot be edited can still be replayed unchanged.')->required(),
+            'reason' => $schema->string()->enum([MessageBody::NOT_KEPT, MessageBody::ARTIFACT_MISSING, MessageBody::BINARY, MessageBody::NOT_JSON, MessageBody::NDJSON, MessageBody::TOO_LARGE, null])->nullable()
+                ->description('Why the body cannot be edited: not_kept (the channel\'s body policy), artifact_missing (pruned), binary, not_json (it cannot be replayed either: channels carry JSON only), ndjson (one JSON value per line: it replays unchanged, but cannot be edited), or too_large (over editable_max_bytes). Null when it can; a body that cannot be edited can still be replayed unchanged.')->required(),
             'body' => $schema->string()->nullable()->description('The body exactly as it crossed, when it can be edited.')->required(),
             'bytes' => $schema->integer()->required(),
             'content_type' => $schema->string()->nullable()->description('The content type among the headers the channel kept.')->required(),
