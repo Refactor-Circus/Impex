@@ -57,19 +57,19 @@ function docSubsection(string $section, string $heading): string
     return $next === false ? substr($section, $start) : substr($section, $start, $next - $start);
 }
 
-it('announces v3.0.0 under Unreleased in the CHANGELOG, above v2.1.0', function (): void {
+it('files v3.0.0 in the CHANGELOG, above v2.1.0', function (): void {
     $changelog = packageDoc('CHANGELOG.md');
-    $unreleased = docSection('CHANGELOG.md', '## [Unreleased]');
+    $unreleased = docSection('CHANGELOG.md', '## [v3.0.0]');
 
     expect($unreleased)
-        ->toContain('To be released as v3.0.0')
+        ->toContain('Released as v3.0.0')
         ->toContain('### Breaking')
         ->toContain('### Changed')
-        ->and(strpos($changelog, '## [Unreleased]'))->toBeLessThan(strpos($changelog, '## [v2.1.0]'));
+        ->and(strpos($changelog, '## [v3.0.0]'))->toBeLessThan(strpos($changelog, '## [v2.1.0]'));
 });
 
 it('lists the v3.0.0 breaking changes in the CHANGELOG', function (): void {
-    $breaking = docSubsection(docSection('CHANGELOG.md', '## [Unreleased]'), '### Breaking');
+    $breaking = docSubsection(docSection('CHANGELOG.md', '## [v3.0.0]'), '### Breaking');
 
     expect($breaking)
         ->toContain('refactor-circus/keystone')
@@ -82,7 +82,7 @@ it('lists the v3.0.0 breaking changes in the CHANGELOG', function (): void {
 });
 
 it('lists the v3.0.0 changes in the CHANGELOG', function (): void {
-    $changed = docSubsection(docSection('CHANGELOG.md', '## [Unreleased]'), '### Changed');
+    $changed = docSubsection(docSection('CHANGELOG.md', '## [v3.0.0]'), '### Changed');
 
     expect($changed)
         ->toContain('GET impex/history')
