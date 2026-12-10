@@ -2,7 +2,7 @@
 
 ## [Unreleased](https://github.com/Refactor-Circus/Impex/compare/v2.1.0...main)
 
-Released as v3.0.0, with Keystone 3.0, Keen 3.0 and Cortex 3.0.
+To be released as v3.0.0, with Keystone 3.0, Keen 3.0 and Cortex 3.0.
 
 Impex moves to the suite's 3.0 split: Keystone keeps only generic helpers, Keen owns auditing and serves every package's history, and Cortex offers every package to its agents on its own. Impex's history keeps its route, name, tool name and rule, now served by Keen; nothing else in Impex's API changes. See [UPGRADE.md](UPGRADE.md).
 
