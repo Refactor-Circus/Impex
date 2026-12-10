@@ -10,6 +10,8 @@ use Laravel\Mcp\Server\McpServiceProvider;
 use Laravel\Passport\PassportServiceProvider;
 use Orchestra\Testbench\TestCase as Orchestra;
 use RefactorCircus\Impex\ImpexServiceProvider;
+use RefactorCircus\Keen\KeenServiceProvider;
+use ReflectionClass;
 use RuntimeException;
 
 abstract class TestCase extends Orchestra
@@ -31,6 +33,9 @@ abstract class TestCase extends Orchestra
             PassportServiceProvider::class,
             McpServiceProvider::class,
             ImpexServiceProvider::class,
+            // Impex requires Keen, which records its actions and serves its
+            // history.
+            KeenServiceProvider::class,
         ];
     }
 
@@ -78,6 +83,9 @@ abstract class TestCase extends Orchestra
         $this->loadLaravelMigrations();
 
         $this->loadMigrationsFrom(dirname(__DIR__).'/database/migrations');
+
+        // Keen's audit tables, from wherever Composer installed it.
+        $this->loadMigrationsFrom(dirname((string) (new ReflectionClass(KeenServiceProvider::class))->getFileName(), 2).'/database/migrations');
     }
 
     /**

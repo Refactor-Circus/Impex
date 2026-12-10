@@ -78,7 +78,7 @@ name through `execute_tools`:
 | `update-subscription-subjects-tool` | Add or remove explicit subject keys |
 | `list-subscription-events-tool` | Read the feed after a cursor |
 | `list-deliveries-tool` | Delivery attempts, newest first |
-| `list-impex-history-tool` | Impex's audit history, newest first. Offered only while Impex audits: an audit log ([refactor-circus/keen](https://github.com/Refactor-Circus/Keen)) installed and `impex.audit.enabled` on. |
+| `list-impex-history-tool` | Impex's audit history, newest first. Keen serves it ([refactor-circus/keen](https://github.com/Refactor-Circus/Keen), which Impex requires) and adds it to the server while `impex.audit.enabled` is on; it is not one of `ImpexServer::TOOLS`. |
 
 Each name is the tool's class name in kebab case (`ListChannelsTool` is
 `list-channels-tool`), as laravel/mcp derives it. Channel tools name a stored
@@ -86,8 +86,12 @@ channel by `channel`; subscription tools take `subscription` or `subscriber`
 ids. A subscription's endpoint secret is rotated with
 `rotate-channel-secret-tool` on its channel, `subscription-{id}`.
 
-The catalog is `ImpexServer::TOOLS`. The same list is registered with
-[Cortex](../README.md#cortex) when it is installed.
+The catalog is `ImpexServer::TOOLS`, the 37 tools Impex declares, plus
+Keen's history tool. Cortex offers Impex to its agents on its own: when
+[Cortex](../README.md#cortex) 3 is installed, it reads the same catalog, with
+no setup in Impex or your app, unless `impex.cortex.enabled` is `false`.
+Agents see each tool as `impex__{tool}` (`impex__list-runs-tool`); this
+server keeps serving the bare names.
 
 ## Structured answers
 
@@ -141,8 +145,8 @@ arch('every use case is reachable from both the HTTP API and MCP')
 Deliberate omissions go in a `MCP_EXCEPTIONS` map with a reason, so an omission
 is a test failure but an exception is one line. Cortex, for comparison, keeps
 its tool-description endpoints HTTP-only; Impex currently has no exceptions.
-The history tool comes from refactor-circus/keystone rather than an Impex Action, so it
-sits outside the comparison; `GET impex/history` is its HTTP twin.
+Keen serves the history tool rather than an Impex Action, so it sits outside
+the comparison; `GET impex/history`, which Keen serves too, is its HTTP twin.
 
 ## Errors
 

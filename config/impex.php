@@ -622,14 +622,15 @@ return [
     | Auditing
     |--------------------------------------------------------------------------
     |
-    | Impex keeps no audit log of its own. With refactor-circus/keen
-    | installed, Keen records every change Impex makes, and Impex offers the
-    | history through its `GET /impex/history` route and its history MCP
-    | tool. Without Keen neither exists.
+    | Impex keeps no audit log of its own: Keen records Impex's changes
+    | (refactor-circus/keen, which Impex requires) and serves their history
+    | for Impex, as the `GET /impex/history` route (`impex.history.index`,
+    | behind `routes.middleware`) and the `list-impex-history-tool` MCP tool.
+    | The whole history needs the `impex.audit.view` ability.
     |
     | enabled: On by default (IMPEX_AUDIT_ENABLED). Off keeps Impex out of the
-    |          audit log even while Keen is installed: Keen records nothing
-    |          of Impex's, and Impex offers no history.
+    |          audit log: Keen records nothing of Impex's, the history route
+    |          answers 404 and the history tool is not offered.
     |
     */
 
@@ -642,11 +643,13 @@ return [
     | Cortex
     |--------------------------------------------------------------------------
     |
-    | With refactor-circus/cortex installed, the MCP server is registered with
-    | it, so its instructions can be overridden, and the tools join its
-    | registry, so Cortex agents can run and inspect workflows.
+    | Cortex offers Impex to its agents on its own once refactor-circus/cortex
+    | is installed; Impex needs no setup for it. Cortex registers the MCP
+    | server, so its instructions can be overridden, and its tools join
+    | Cortex's registry, so Cortex agents can run and inspect workflows.
     |
-    | enabled: Offer Impex's tools to Cortex. On by default (IMPEX_CORTEX_ENABLED).
+    | enabled: Offer Impex to Cortex. On by default (IMPEX_CORTEX_ENABLED);
+    |          off keeps Impex out of Cortex.
     | server:  The MCP server whose tools are offered.
     | tools:   Limits which tools are offered (null offers all), such as
     |          ['list-runs-tool', 'show-run-tool'].

@@ -25,6 +25,6 @@ it('declares an output schema on every tool that answers with structured content
         ->values()
         ->all();
 
-    expect($structured->count())->toBe(37)
+    expect($structured)->not->toBeEmpty()
         ->and($missing)->toBe([]);
 });

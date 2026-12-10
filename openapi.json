@@ -773,7 +773,7 @@
                                             "properties": {
                                                 "message": {
                                                     "type": "string",
-                                                    "const": "No audit log is installed. Install refactor-circus/keen to record history."
+                                                    "const": "No audit log is available."
                                                 }
                                             },
                                             "required": [

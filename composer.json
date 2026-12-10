@@ -24,7 +24,8 @@
         "laravel/framework": "^13.35",
         "laravel/mcp": "^1.0.1",
         "laravel/passport": "^13.12",
-        "refactor-circus/keystone": "^2.1"
+        "refactor-circus/keen": "^3.0",
+        "refactor-circus/keystone": "^3.0"
     },
     "require-dev": {
         "dedoc/scramble": "^0.13.55",
@@ -36,12 +37,9 @@
         "pestphp/pest-plugin-laravel": "^5.0.1",
         "pestphp/pest-plugin-type-coverage": "^5.0.3",
         "phpstan/extension-installer": "^1.4.3",
-        "refactor-circus/cortex": "^2.1",
+        "refactor-circus/cortex": "^3.0",
         "refactor-circus/ringside": "dev-main",
         "refactor-circus/standards": "dev-main"
-    },
-    "suggest": {
-        "refactor-circus/cortex": "Let Cortex agents use the Impex tools and manage the MCP instructions and tool descriptions (dev-main)."
     },
     "autoload": {
         "psr-4": {
@@ -131,7 +129,7 @@
             }
         },
         "branch-alias": {
-            "dev-main": "2.1.x-dev"
+            "dev-main": "3.0.x-dev"
         },
         "atrium": {
             "key": "impex",
@@ -162,6 +160,10 @@
         {
             "type": "vcs",
             "url": "https://github.com/Refactor-Circus/Cortex.git"
+        },
+        {
+            "type": "vcs",
+            "url": "https://github.com/Refactor-Circus/Keen.git"
         },
         {
             "type": "vcs",

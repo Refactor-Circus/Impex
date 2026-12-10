@@ -269,10 +269,10 @@ dedupes by `webhook-id` does not drop it.
 The ledger is write-once: the original never changes. The replay is a new
 message whose `replayed_from_id` names the original, with `replayed_by_type`
 and `replayed_by_id` (who replayed it) and `body_edited`. It carries no
-idempotency key, so it is never folded into the original. With Keen
-installed, the audit entry is about the original and records the replay's id
-and a summary of the edit (lines added and removed, sizes, sha256s), never
-the body.
+idempotency key, so it is never folded into the original. Keen's audit entry
+for it (while `impex.audit.enabled` is on) is about the original and records
+the replay's id and a summary of the edit (lines added and removed, sizes,
+sha256s), never the body.
 
 Only failed messages can be replayed with `impex.messages.replay`: an error,
 an answer of 400 or more, a signature that did not check out, or an inbound

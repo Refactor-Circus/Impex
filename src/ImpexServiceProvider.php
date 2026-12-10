@@ -11,6 +11,7 @@ use RefactorCircus\Impex\Domains\DomainServiceProvider;
 use RefactorCircus\Impex\Mcp\ImpexServer;
 use RefactorCircus\Impex\Support\Authorization\ImpexAbilities;
 use RefactorCircus\Impex\Support\Locks;
+use RefactorCircus\Keen\Facades\Keen;
 use RefactorCircus\Keystone\Auth\Authorizer;
 use RefactorCircus\Keystone\Authorization\Abilities;
 use RefactorCircus\Keystone\Packages\Package;
@@ -20,25 +21,16 @@ class ImpexServiceProvider extends PackageServiceProvider
 {
     /**
      * Describe Impex to the suite's shared runtime. Calls are authorized
-     * through the Gate unless `impex.authorization.enabled` turns that off. The
-     * whole history needs `impex.audit.view`; one record's history needs
-     * that or `view` on the record (`viewAny` on its class once it is gone).
+     * through the Gate unless `impex.authorization.enabled` turns that off.
+     * Keen serves Impex's history and Cortex offers Impex to its agents, each
+     * on its own; `boot()` tells Keen who may read the history.
      */
     protected function definition(): Package
     {
         return Package::make('impex', __NAMESPACE__)
             ->label('Impex')
             ->server(ImpexServer::class)
-            ->authorization()
-            ->authorizeHistory(function (?Authenticatable $user, Model|string|null $subject): bool {
-                $authorizer = Authorizer::for($this->package());
-
-                if ($authorizer->allows($user, 'impex.audit.view')) {
-                    return true;
-                }
-
-                return $subject !== null && $authorizer->can($user, $subject instanceof Model ? 'view' : 'viewAny', $subject);
-            });
+            ->authorization();
     }
 
     /**
@@ -69,8 +61,8 @@ class ImpexServiceProvider extends PackageServiceProvider
         // grant.
         ImpexAbilities::define($this->app->make(Abilities::class));
 
-        // Cortex is optional: agents get the Impex tools only when it is loaded.
-        $this->registerCortex();
+        // Keen serves Impex's history; Impex decides who may read it.
+        Keen::authorizeHistory('impex', $this->allowsHistory(...));
 
         $this->registerPolicies();
 
@@ -78,10 +70,6 @@ class ImpexServiceProvider extends PackageServiceProvider
         $this->registerNotFoundResponses();
 
         $this->registerMcpServer();
-
-        // GET impex/history: Impex's audit entries, while Impex audits
-        // (refactor-circus/keen installed and impex.audit.enabled on).
-        $this->loadHistoryRoutes();
 
         if (! $this->app->runningInConsole()) {
             return;
@@ -96,5 +84,24 @@ class ImpexServiceProvider extends PackageServiceProvider
         ], ['impex', 'impex-migrations']);
 
         $this->commands([PruneCommand::class]);
+    }
+
+    /**
+     * Who may read Impex's history, which Keen serves (`GET impex/history`,
+     * `list-impex-history-tool`) while Impex audits: the whole history (a
+     * null subject) needs `impex.audit.view`; one record's history needs that
+     * or `view` on the record (`viewAny` on its class once it is gone).
+     *
+     * @param  Model|class-string<Model>|null  $subject
+     */
+    private function allowsHistory(?Authenticatable $user, Model|string|null $subject): bool
+    {
+        $authorizer = Authorizer::for($this->package());
+
+        if ($authorizer->allows($user, 'impex.audit.view')) {
+            return true;
+        }
+
+        return $subject !== null && $authorizer->can($user, $subject instanceof Model ? 'view' : 'viewAny', $subject);
     }
 }

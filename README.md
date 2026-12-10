@@ -38,6 +38,12 @@ php artisan vendor:publish --tag=impex-config
 php artisan migrate
 ```
 
+Impex requires [`refactor-circus/keen`](https://github.com/Refactor-Circus/Keen),
+the suite's audit log, and installs it with itself: Keen records Impex's
+changes and serves Impex's history (see [HTTP API](#http-api)). Its
+migrations run with `php artisan migrate`. Upgrading from 2.x? See
+[UPGRADE.md](UPGRADE.md).
+
 The operator API signs in with [Passport](https://laravel.com/docs/passport)
 by default (`impex.routes.middleware` is `['api', 'auth:api']`), and
 `laravel/passport` comes with Impex. Install it once in the host:
@@ -518,9 +524,11 @@ Run listing filters on `status`, `flow`, `trigger`, `owner_type`+`owner_id`,
 `tag[key]=value`, `since`, `until`, and `parent`, with cursor pagination.
 Triggering answers `202` with the run — never inline execution. A broken rule
 (a disabled flow, a signal to a finished run) answers `409` with its message.
-`GET impex/history` lists Impex's audit entries, newest first, once
-[refactor-circus/keen](https://github.com/Refactor-Circus/Keen) is installed; until then it
-answers `404`.
+`GET impex/history` (`impex.history.index`) lists Impex's audit entries,
+newest first. Keen serves it, behind `impex.routes.middleware`, and Impex
+decides who may read it: the whole history needs `impex.audit.view`, one
+record's history `view` on the record. With `impex.audit.enabled` off it
+answers `404` (`Auditing is turned off for this package.`).
 
 Every endpoint is one line: validation rules come from an Action's static
 `rules()`, and the request's `persist()` calls that same Action. The MCP surface
@@ -613,10 +621,11 @@ reads every recorded payload. The local server (`php artisan mcp:start impex`)
 is on only while `APP_ENV` is `local`.
 
 The server lists two entry points, `search_tools` and `execute_tools`, with
-thirty-six tools behind them: `list-flows-tool`, `run-flow-tool`, `list-runs-tool`,
+the thirty-seven Impex tools of `ImpexServer::TOOLS` behind them: `list-flows-tool`, `run-flow-tool`, `list-runs-tool`,
 `show-run-tool`, `cancel-run-tool`, `retry-run-tool`, `list-run-steps-tool`,
 `signal-run-tool`, `list-run-owners-tool`, `attach-run-owner-tool`,
-`detach-run-owner-tool`, `list-messages-tool`, `show-message-tool`; the channel
+`detach-run-owner-tool`, `list-messages-tool`, `show-message-tool`,
+`show-message-body-tool`, `replay-message-tool`; the channel
 tools `list-channels-tool`, `show-channel-tool`, `create-channel-tool`,
 `update-channel-tool`, `delete-channel-tool`, `rotate-channel-secret-tool`; the
 subscription tools `list-streams-tool`, `list-subscribers-tool`,
@@ -625,9 +634,9 @@ subscription tools `list-streams-tool`, `list-subscribers-tool`,
 `create-subscription-tool`, `update-subscription-tool`,
 `delete-subscription-tool`, `ping-subscription-tool`,
 `export-subscription-tool`, `update-subscription-subjects-tool`,
-`list-subscription-events-tool`, `list-deliveries-tool`; and
-`list-impex-history-tool` (the audit history, once an audit log is installed).
-See [MCP](docs/10-mcp.md).
+`list-subscription-events-tool`, `list-deliveries-tool`. Keen serves the
+history tool beside them, `list-impex-history-tool`, while
+`impex.audit.enabled` is on. See [MCP](docs/10-mcp.md).
 
 The server's instructions tell an agent the things it cannot infer from the
 schema: that `run-flow-tool` is asynchronous and `show-run-tool` must be polled, that a
@@ -640,26 +649,25 @@ dashboard aggregates, declared as exceptions to the parity rule, and agents use
 
 ## Cortex
 
-When [`refactor-circus/cortex`](https://github.com/Refactor-Circus/cortex) is installed, Impex connects its MCP server to it. Nothing needs registering in your app.
+Cortex offers Impex to its agents on its own: when [`refactor-circus/cortex`](https://github.com/Refactor-Circus/cortex) 3 is installed, it reads Impex's MCP server and tools from the suite's package registry. Impex does not depend on Cortex, and nothing needs registering in your app; `impex.cortex.*` controls what Cortex offers.
 
-- **Agents can run workflows.** Every Impex MCP tool joins Cortex's tool registry under its own name (`list-runs-tool`, `run-flow-tool`, `signal-run-tool`, ...), so an agent can start, inspect and control runs. They are tagged with the server name (`impex`), so they filter together in the Cortex dashboard.
+- **Agents can run workflows.** Every Impex MCP tool joins Cortex's tool registry as `impex__{tool}` (`impex__list-runs-tool`, `impex__run-flow-tool`, `impex__signal-run-tool`, ...), so an agent can start, inspect and control runs. Use that name wherever Cortex asks for a tool (an agent's tool list, `GET /cortex/tools`); the Impex MCP server, `impex.cortex.tools` and published description overrides keep the bare names. They are tagged with the server name (`impex`), so they filter together in the Cortex dashboard.
 - **Instructions and descriptions can change without a deploy.** The server is registered with Cortex as `impex`, so its instructions get Cortex's versioned, publishable overrides, and so does each tool's description. Published overrides are served both to MCP clients (for example at `/mcp/impex`) and to agents.
 
 ```php
 // config/impex.php
 'cortex' => [
-    'enabled' => filter_var(env('IMPEX_CORTEX_ENABLED', true), FILTER_VALIDATE_BOOLEAN), // false leaves Cortex alone
-    'server' => 'impex',    // the server's name in Cortex
-    'tools' => null,        // null for every tool, or a list of names
+    'enabled' => filter_var(env('IMPEX_CORTEX_ENABLED', true), FILTER_VALIDATE_BOOLEAN), // false keeps Impex out of Cortex
+    'server' => 'impex',    // the MCP server whose tools are offered
+    'tools' => null,        // null for every tool, or a list of bare names ('list-runs-tool')
 ],
 ```
 
 About how it works:
 
-- **Optional:** Cortex is not a dependency. Without it nothing Cortex-related loads.
-- **Lazy:** registration happens the first time Cortex's registries are used.
-- **Your config wins:** a name already registered with Cortex, for example in your own `config/cortex.php`, is left alone.
-- **Tool list from the server:** the tools come from `ImpexServer::TOOLS`, which is also the catalog the server serves, so a tool added to Impex reaches Cortex without any change in your app.
+- **Cortex 3 does the work:** Impex names no Cortex class and Cortex is only a development dependency of Impex (for its own tests). Without Cortex, these keys do nothing.
+- **Your config wins:** a server or tool name you registered with Cortex yourself, for example in your own `config/cortex.php`, keeps its registration.
+- **Tool list from the server:** the tools come from `ImpexServer::TOOLS`, which is also the catalog the server serves, so a tool added to Impex reaches Cortex without any change in your app. Keen's history tool is offered beside them, as `impex__list-impex-history-tool`, while Impex audits.
 
 ## UI: Atrium 2.1 (optional)
 
@@ -972,9 +980,9 @@ The code is organised into domain modules under `src/Domains`, each with its own
 | `Subscription` | Streams, subscribers, subscriptions, change detection, fan-out, delivery, the feed |
 | `Artifact` | Artifacts and the `PayloadStore` |
 
-Package-wide pieces stay at the top level: `ImpexServiceProvider`, the `Impex` class and facade, `ImpexException`, `Mcp\ImpexServer` and its history tool, `Support` (locks, job middleware and the base policy), `Contracts\JobMiddlewareFactory`, `Testing\Flows` and `impex:prune`. There is no PHP UI code: the stats, search and settings summary endpoints live in the `Run` domain, and the Atrium front-end module lives in `atrium/` (built to `dist/atrium/`).
+Package-wide pieces stay at the top level: `ImpexServiceProvider`, the `Impex` class and facade, `ImpexException`, `Mcp\ImpexServer`, `Support` (locks, job middleware and the base policy), `Contracts\JobMiddlewareFactory`, `Testing\Flows` and `impex:prune`. There is no PHP UI code: the stats, search and settings summary endpoints live in the `Run` domain, and the Atrium front-end module lives in `atrium/` (built to `dist/atrium/`).
 
-Impex stands on [refactor-circus/keystone](https://github.com/Refactor-Circus/Keystone), the shared runtime of the Refactor Circus suite. The event contracts, the model-event trait, the base HTTP and MCP requests, the MCP tool and server bases, the authorizer, the Cortex bridge and the domain service provider base come from it (`RefactorCircus\Keystone\...`), so every package of the suite behaves the same way. The queued jobs keep their `RefactorCircus\Impex\Jobs` names, because those names are inside job payloads already on a queue.
+Impex stands on [refactor-circus/keystone](https://github.com/Refactor-Circus/Keystone), the shared runtime of the Refactor Circus suite. The event contracts, the model-event trait, the base HTTP and MCP requests, the MCP tool and server bases, the authorizer and the domain service provider base come from it (`RefactorCircus\Keystone\...`), so every package of the suite behaves the same way. Auditing comes from [refactor-circus/keen](https://github.com/Refactor-Circus/Keen), which Impex requires: Keen records Impex's changes and serves its history route and tool, and Impex registers who may read them (`Keen::authorizeHistory('impex', …)`). Cortex 3 offers Impex to its agents on its own. The queued jobs keep their `RefactorCircus\Impex\Jobs` names, because those names are inside job payloads already on a queue.
 
 ## Vapor notes
 

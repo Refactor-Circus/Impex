@@ -5,9 +5,10 @@ declare(strict_types=1);
 use Symfony\Component\Finder\Finder;
 
 /*
- * Impex renders no history of its own: its history is the JSON history route
- * and MCP tool, offered while Keen audits Impex (HistoryTest). The scan list
- * is exactly these paths, so it never reads this file.
+ * Impex renders no history of its own: its history is Keen's JSON history
+ * route and MCP tool, which Keen serves for Impex while Impex audits
+ * (HistoryTest). The scan list is exactly these paths, so it never reads this
+ * file.
  */
 
 it('names no audit trail component or history nav item in its code or docs', function (): void {

@@ -8,7 +8,8 @@ use Laravel\Ai\AiServiceProvider;
 use RefactorCircus\Cortex\CortexServiceProvider;
 
 /**
- * The package with Cortex installed and loaded.
+ * The package with Cortex 3 installed and loaded, after Keen (the base
+ * TestCase's), which Cortex requires. Cortex picks Impex up on its own.
  */
 abstract class CortexTestCase extends TestCase
 {
