@@ -2,6 +2,26 @@
 
 ## [Unreleased](https://github.com/Refactor-Circus/Impex/compare/v2.1.0...main)
 
+To be released as v3.0.0, with Keystone 3.0, Keen 3.0 and Cortex 3.0.
+
+Impex moves to the suite's 3.0 split: Keystone keeps only generic helpers, Keen owns auditing and serves every package's history, and Cortex offers every package to its agents on its own. Impex's history keeps its route, name, tool name and rule, now served by Keen; nothing else in Impex's API changes. See [UPGRADE.md](UPGRADE.md).
+
+### Breaking
+
+- **The suite moves in lockstep.** `refactor-circus/keystone` is required at `^3.0` (it was `^2.1`), and `refactor-circus/cortex`, a development dependency, at `^3.0`. Every suite package an application uses needs its Keystone 3 release first. The branch alias is `3.0.x-dev`.
+- **`refactor-circus/keen` is required** (`^3.0`). Keen records Impex's changes (while `impex.audit.enabled` is on, the default) and serves Impex's history, so an application installing Impex 3 gets Keen and must run its migrations.
+- **`RefactorCircus\Impex\Mcp\Tools\ListImpexHistoryTool` is removed**, with its entry in `ImpexServer::TOOLS`, which now lists 37 tools (it listed 38). Keen adds the history tool, `list-impex-history-tool`, to Impex's MCP server itself, so MCP clients see the same tool name. Code or tests that name the class, or that counted 38 tools, change.
+- **`MessageReplayedActionEvent` implements Keen's `RefactorCircus\Keen\Audit\Contracts\Auditable`** (it implemented Keystone 2's, which Keystone 3 no longer has).
+
+### Changed
+
+- Keen serves Impex's history: `GET impex/history` keeps its path, its name (`impex.history.index`) and its middleware (`impex.routes.middleware`), and `list-impex-history-tool` keeps its name. Impex's rule is unchanged and is now registered with `Keen::authorizeHistory('impex', …)` from `ImpexServiceProvider::boot()`: a guest is refused, the whole history needs `impex.audit.view`, one record's history needs `view` on the record (`viewAny` on its class once it is deleted).
+- The history route answers Keen's `404` texts: `Auditing is turned off for this package.` while `impex.audit.enabled` is off, and `No audit log is available.` when reading the audit log is switched off (it answered `No audit log is installed. Install refactor-circus/keen to record history.`). `openapi.json` and `@refactor-circus/impex-client` are regenerated for them.
+- With `impex.audit.enabled` off, Keen records nothing of Impex's and does not offer `list-impex-history-tool`.
+- Cortex 3 offers Impex to its agents on its own: Impex no longer registers itself with Cortex, and the `impex.cortex` keys (`enabled`, `server`, `tools`) keep their meaning, read by Cortex. `impex.cortex.enabled` set to `false` keeps Impex out of Cortex.
+- `refactor-circus/cortex` is no longer suggested (the `suggest` key is gone); it stays a development dependency for Impex's own Cortex tests. Nothing in Impex names a Cortex class.
+- The Auditing and Cortex banners in `config/impex.php` describe Keen and Cortex 3; no key, env variable or default changes.
+
 ## [v2.1.0](https://github.com/Refactor-Circus/Impex/compare/v2.0.0...v2.1.0) - 2026-12-09
 
 Impex moves to Atrium 2.1, released with the rest of the suite. Atrium 2.1's front end is Nuxt 4 with shared API `2.0`, and its API signs in with Passport, so Impex's Atrium module is rebuilt against the 2.1 SDK and Impex's operator API now signs in with Passport by default too.

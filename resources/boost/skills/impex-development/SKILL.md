@@ -238,10 +238,15 @@ Over MCP the tools sit behind `search_tools` and
 blocked on a signal or a timer, not stuck. A failed run may have rolled back —
 check the steps with phase `rollback` to see what was rolled back. Structured
 tool answers carry the record under `data` (lists add `meta.next_cursor`; pass
-it back as `cursor`), and every tool declares its `outputSchema()`. While Impex
-audits (refactor-circus/keen installed and `impex.audit.enabled` on),
-`GET impex/history` and `list-impex-history-tool` show who changed what;
-otherwise the route answers 404 and the tool is not offered.
+it back as `cursor`), and every tool declares its `outputSchema()`.
+Keen serves Impex's history (refactor-circus/keen, which Impex requires and
+always installs): while `impex.audit.enabled` is on, `GET impex/history`
+(`impex.history.index`) and `list-impex-history-tool` show who changed what;
+off, the route answers 404 and the tool is not offered. The whole history
+needs `impex.audit.view`. The history tool is Keen's, not one of
+`ImpexServer::TOOLS`. Cortex offers Impex to its agents on its own when
+`refactor-circus/cortex` 3 is installed, with no setup; set
+`impex.cortex.enabled` to false to keep Impex out of it.
 
 Impex's own Actions (channels, subscriptions, runs, signals, the ledger) take a
 `final readonly` Data object, never an array — `new CreateSubscriberData(name:

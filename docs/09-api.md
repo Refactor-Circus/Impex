@@ -695,14 +695,24 @@ type-checks the client.
 
 Impex's audit entries, newest first: who did what, through which surface, and
 which fields changed. Filter with `subject_type` and `subject_id` for one
-record, or `action`; cursor paginated with `cursor` and `per_page`. The route
-comes from refactor-circus/keystone and answers only while Impex audits: an
-audit log ([refactor-circus/keen](https://github.com/Refactor-Circus/Keen))
-installed and `impex.audit.enabled` on. Otherwise it answers `404`:
+record, or `action`; cursor paginated with `cursor` and `per_page`.
+Keen serves the route ([refactor-circus/keen](https://github.com/Refactor-Circus/Keen),
+which Impex requires and installs with itself) as `impex.history.index`, behind
+`impex.routes.middleware`, and Impex decides who may read it
+(`Keen::authorizeHistory('impex', …)` in `ImpexServiceProvider::boot()`): a
+guest gets `401`, the whole history needs `impex.audit.view`, and one record's
+history needs `view` on the record (`viewAny` on its class once it is deleted);
+anyone else gets `403`.
+
+With `impex.audit.enabled` off, Keen records nothing of Impex's and the route
+answers `404`:
 
 ```json
-{ "message": "No audit log is installed. Install refactor-circus/keen to record history." }
+{ "message": "Auditing is turned off for this package." }
 ```
+
+It also answers `404`, with `{ "message": "No audit log is available." }`,
+when the application has switched reading Keen's audit log off.
 
 ## Errors
 

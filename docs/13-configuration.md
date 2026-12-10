@@ -172,7 +172,12 @@ A guest is refused with `401`, a signed-in user without the ability with `403`.
 
 | Key | Default | |
 | --- | --- | --- |
-| `enabled` | `true` | Impex keeps no audit log of its own. With refactor-circus/keen installed, Keen records every change Impex makes and Impex shows the history (`GET /impex/history`, `list-impex-history-tool`). Set to `false` to keep Impex out of the audit log even while Keen is installed. |
+| `enabled` | `true` (`IMPEX_AUDIT_ENABLED`) | Impex keeps no audit log of its own: Keen (refactor-circus/keen, which Impex requires) records every change Impex makes. Set to `false` to keep Impex out of the audit log: Keen records nothing of Impex's, `GET /impex/history` answers `404` and `list-impex-history-tool` is not offered. |
+
+Keen serves Impex's history as `GET /impex/history` (`impex.history.index`,
+behind `routes.middleware`) and the `list-impex-history-tool` MCP tool. The
+whole history needs the `impex.audit.view` ability; one record's history needs
+`view` on the record.
 
 ## `policies`
 
@@ -241,11 +246,13 @@ Both ship disabled.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `enabled` | `true` | Connect the MCP server and tools to `refactor-circus/cortex` when it is installed. |
-| `server` | `'impex'` | The server's name in Cortex. |
+| `enabled` | `true` (`IMPEX_CORTEX_ENABLED`) | Offer Impex to Cortex. `false` keeps Impex out of Cortex. |
+| `server` | `'impex'` | The MCP server whose tools are offered. |
 | `tools` | `null` | `null` for every tool, or a list of tool names such as `['list-runs-tool', 'show-run-tool']`. |
 
-Cortex is optional; without it these keys do nothing.
+Cortex offers Impex to its agents on its own: when `refactor-circus/cortex` 3
+is installed, it reads these keys and needs no setup in Impex or your app.
+Impex does not require Cortex; without it these keys do nothing.
 
 ## `streams`
 

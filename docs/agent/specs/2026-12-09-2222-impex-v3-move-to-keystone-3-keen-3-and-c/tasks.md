@@ -21,7 +21,7 @@ depends on: 1
 files: CHANGELOG.md, UPGRADE.md, README.md, AGENTS.md, CLAUDE.md, docs/09-api.md, docs/10-mcp.md, docs/13-configuration.md, docs/07-ledger.md, resources/boost/skills/impex-development/SKILL.md, tests/Feature/DocsTest.php
 criteria: 6, 10, 11, 13
 
-- [ ] 2.1 Write tests in `DocsTest` (criteria 10, 11): CHANGELOG `[Unreleased]` says "To be released as v3.0.0" with `### Breaking` and `### Changed`; UPGRADE.md has "Upgrading to 3.0 from 2.x" naming `ListImpexHistoryTool`, Keen's migrations, `list-impex-history-tool`, `impex.history.index` and `impex.cortex.enabled`; README says Impex requires `refactor-circus/keen`.
-- [ ] 2.2 Write CHANGELOG.md, UPGRADE.md, and update README.md, the three docs pages (and `docs/07-ledger.md` if its Keen note is wrong now), AGENTS.md, CLAUDE.md and the Boost skill (criterion 11); the ArchTest scan (criterion 6) passes over them.
-- [ ] 2.3 Run `composer test` (PHPStan, Pint, type coverage 100%, Pest) (criterion 13).
-- [ ] 2.4 Run vendor/bin/pest; all green.
+- [x] 2.1 Write tests in `DocsTest` (criteria 10, 11): CHANGELOG `[Unreleased]` says "To be released as v3.0.0" with `### Breaking` and `### Changed`; UPGRADE.md has "Upgrading to 3.0 from 2.x" naming `ListImpexHistoryTool`, Keen's migrations, `list-impex-history-tool`, `impex.history.index` and `impex.cortex.enabled`; README says Impex requires `refactor-circus/keen`.
+- [x] 2.2 Write CHANGELOG.md, UPGRADE.md, and update README.md, the three docs pages (and `docs/07-ledger.md` if its Keen note is wrong now), AGENTS.md, CLAUDE.md and the Boost skill (criterion 11); the ArchTest scan (criterion 6) passes over them.
+- [x] 2.3 Run `composer test` (PHPStan, Pint, type coverage 100%, Pest) (criterion 13).
+- [x] 2.4 Run vendor/bin/pest; all green.
