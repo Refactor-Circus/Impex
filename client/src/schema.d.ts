@@ -733,6 +733,23 @@ export interface components {
          * @enum {string}
          */
         ChannelStatus: "active" | "disabled";
+        /** DeliveryResource */
+        DeliveryResource: {
+            id: string;
+            subscription_id: string;
+            first_event_id: string;
+            last_event_id: string;
+            events: number;
+            /** @enum {string} */
+            status: "succeeded" | "failed";
+            message_id: string | null;
+            status_code: number | null;
+            duration_ms: number | null;
+            error: {
+                [key: string]: unknown;
+            } | null;
+            attempted_at: string;
+        };
         /**
          * DeliveryStatus
          * @enum {string}
@@ -817,8 +834,8 @@ export interface components {
             /** @enum {string|null} */
             close_policy: "abandon" | "cancel" | "fail" | null;
             expires_at: string | null;
-            owners: string[];
-            steps: string[];
+            owners?: components["schemas"]["RunOwnerResource"][];
+            steps?: components["schemas"]["RunStepResource"][];
             started_at: string | null;
             finished_at: string | null;
             created_at: string | null;
@@ -831,7 +848,7 @@ export interface components {
                     [key: string]: number;
                 };
                 active: number;
-                recent_failures: string[];
+                recent_failures: components["schemas"]["RunResource"][];
             };
             messages: {
                 window_hours: number;
@@ -844,6 +861,36 @@ export interface components {
          * @enum {string}
          */
         RunStatus: "pending" | "running" | "waiting" | "rolling_back" | "completed" | "failed" | "cancelled";
+        /** RunStepResource */
+        RunStepResource: {
+            id: string;
+            /** @enum {string} */
+            phase: "forward" | "rollback";
+            sequence: number;
+            /** @enum {string} */
+            type: "action" | "rollback" | "side_effect" | "signal" | "fan_out" | "batch" | "child" | "timer";
+            name: string;
+            /** @enum {string} */
+            status: "pending" | "running" | "completed" | "failed" | "undone" | "skipped";
+            attempts: number;
+            max_attempts: number;
+            resumptions: number;
+            undone: boolean;
+            undoes_sequence: number | null;
+            unit_id: string | null;
+            expires_at: string | null;
+            error: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * @description Payloads are deliberately not inlined: a step result can be
+             *     hundreds of megabytes on the artifact disk.
+             */
+            has_result: boolean;
+            result_artifact_id: string | null;
+            started_at: string | null;
+            completed_at: string | null;
+        };
         /**
          * RunTrigger
          * @enum {string}
@@ -1504,7 +1551,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Array of items */
+            /** @description Array of `MessageResource` */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1689,7 +1736,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Array of items */
+            /** @description Array of `RunResource` */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1923,14 +1970,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Array of items */
+            /** @description Array of `RunOwnerResource` */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        data: string[];
+                        data: components["schemas"]["RunOwnerResource"][];
                     };
                 };
             };
@@ -2012,7 +2059,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Array of items */
+            /** @description Array of `RunResource` */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2244,14 +2291,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Array of items */
+            /** @description Array of `RunStepResource` */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        data: string[];
+                        data: components["schemas"]["RunStepResource"][];
                     };
                 };
             };
@@ -2378,14 +2425,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Array of items */
+            /** @description Array of `SubscriberResource` */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        data: string[];
+                        data: components["schemas"]["SubscriberResource"][];
                     };
                 };
             };
@@ -2559,7 +2606,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Array of items */
+            /** @description Array of `SubscriptionResource` */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2873,14 +2920,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Array of items */
+            /** @description Array of `DeliveryResource` */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        data: string[];
+                        data: components["schemas"]["DeliveryResource"][];
                     };
                 };
             };
@@ -2905,14 +2952,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Array of items */
+            /** @description Array of `SubscriptionResource` */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        data: string[];
+                        data: components["schemas"]["SubscriptionResource"][];
                     };
                 };
             };
@@ -3211,14 +3258,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Array of items */
+            /** @description Array of `DeliveryResource` */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        data: string[];
+                        data: components["schemas"]["DeliveryResource"][];
                     };
                 };
             };
