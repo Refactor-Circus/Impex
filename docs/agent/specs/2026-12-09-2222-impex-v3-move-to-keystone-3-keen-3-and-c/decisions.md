@@ -11,3 +11,9 @@
 - Rationale: user decision: every package has its own history permission registered with Keen; matches criterion 2.
 - Date: 2026-12-09
 - Raised by: spec review (cross-package consistency)
+
+## D-003: OutputSchemaTest's fixed tool count (37) breaks when ListImpexHistoryTool goes; how to fix it?
+- Choice: Replace the fixed count with `->not->toBeEmpty()`; the real assertion (no structured tool without an output schema) stays. The file joins group 1's file list.
+- Rationale: user asked for the root fix: a magic count breaks on every tool change; the history tool is still served, by Keen through McpHooks, so only the declared `TOOLS` shrink.
+- Date: 2026-12-09
+- Raised by: build (group 1)
