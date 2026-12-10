@@ -1,6 +1,6 @@
 # Release Notes
 
-## [Unreleased](https://github.com/Refactor-Circus/Impex/compare/v2.1.0...main)
+## [Unreleased](https://github.com/Refactor-Circus/Impex/compare/v3.0.1...HEAD)
 
 To be released as v3.0.0, with Keystone 3.0, Keen 3.0 and Cortex 3.0.
 
@@ -22,6 +22,16 @@ Impex moves to the suite's 3.0 split: Keystone keeps only generic helpers, Keen 
 - `refactor-circus/cortex` is no longer suggested (the `suggest` key is gone); it stays a development dependency for Impex's own Cortex tests. Nothing in Impex names a Cortex class.
 - The Auditing and Cortex banners in `config/impex.php` describe Keen and Cortex 3; no key, env variable or default changes.
 
+## [v3.0.1](https://github.com/Refactor-Circus/Impex/compare/v2.1.0...v3.0.1) - 2026-12-10
+
+### Changed
+
+- Require Laravel `^13.46` (`laravel/framework`), up from `^13.35`.
+
+### Fixed
+
+- Composer could not install any Laravel 13 release: Packagist lists two advisories, `PKSA-4hy6-m98j-dz9f` and `PKSA-8qx3-n5y5-vvnd`, with version ranges that match every later release. `composer.json` now ignores those two IDs; the issues they describe were fixed in Laravel 13.27.0 and 12.1.1.
+
 ## [v2.1.0](https://github.com/Refactor-Circus/Impex/compare/v2.0.0...v2.1.0) - 2026-12-09
 
 Impex moves to Atrium 2.1, released with the rest of the suite. Atrium 2.1's front end is Nuxt 4 with shared API `2.0`, and its API signs in with Passport, so Impex's Atrium module is rebuilt against the 2.1 SDK and Impex's operator API now signs in with Passport by default too.
@@ -33,23 +43,39 @@ Every channel now carries JSON only, whatever its transport, mail included: a ma
 ### Breaking
 
 - **The Atrium module needs Atrium 2.1.** `dist/atrium/` is built against the Atrium 2.1 SDK and declares shared API `2.0` (`dist/atrium/build.json`). Atrium 2.0 refuses it; Atrium 2.1 refuses a module built for `1.x`. Upgrade Atrium with Impex.
+  
 - **The operator API needs Passport's `auth:api`.** `impex.routes.middleware` now defaults to `['api', 'auth:api']` (it was `['api']`), so a guest gets `401`. The inbound channel endpoints (`impex.routes.channel_middleware`, signature-authenticated) keep `['api']`; the subscriber API, where a vendor's client-credentials token has no user for `auth:api`, gets Passport's token check instead (below).
+  
 - **`laravel/passport` is required** (`^13.12`).
+  
 - **Impex checks its own permissions.** Impex now defines 27 abilities in Keystone's `Abilities` (`ImpexAbilities`; see the README's Permissions table) and its policies ask them. Ownership still allows on its own: a run's owners may do anything with it, and whoever created a channel or subscriber may manage it and its subscriptions. Everything that was open to anyone signed in now needs an ability: listing runs, messages, channels, subscribers and subscriptions (`impex.*.view`, or owning one; listing runs also passes with `impex.runs.start`, channels with `impex.channels.create`, subscribers with `impex.subscribers.create`), starting a flow (`impex.runs.start`), reading the flow catalogue (`impex.flows.view`), reading the application's channels (`impex.channels.view`), creating channels and subscribers (`impex.channels.create`, `impex.subscribers.create`), listing streams on the operator API and over MCP (`impex.streams.view`), the settings summary (`impex.settings.view`, it was `viewAny` on runs) and the whole history (`impex.audit.view`; one record's history needs `view` on it). A holder of a `view` ability lists every record, not only their own. Exporting a subscription asks the new `export` policy method (it was `update`), and listing deliveries `viewAny` on `DeliveryModel` with the subscription (it was `view` on the subscription). Without a role store, Keystone asks your Gate, which denies an ability nobody defined.
+  
 - **The JSON API and the web MCP server are on by default, and the shared config sections follow the suite's one pattern.** `impex.mcp.web.enabled` now defaults to `true` (it was `false`), behind `['api', 'auth:api']` (it had no middleware), so `/mcp/impex` is served unless you turn it off; `impex.routes.enabled` stays on. `impex.mcp.local.enabled` is on only while `APP_ENV` is `local` (it was `false`). Each switch reads an env variable: `IMPEX_ROUTES_ENABLED`, `IMPEX_MCP_WEB_ENABLED`, `IMPEX_MCP_LOCAL_ENABLED`, `IMPEX_AUTHORIZATION_ENABLED`, `IMPEX_AUDIT_ENABLED`, `IMPEX_CORTEX_ENABLED`. The sections are listed in the suite's order: `routes`, `mcp`, `authorization`, `policies`, `audit`, `cortex`.
+  
 - **`impex.authorization` is now `impex.authorization.enabled`.** Its meaning is the suite's: on (the default), the API and MCP tools check Impex's policies and abilities; off, every signed-in caller passes Impex's ability checks (the route middleware still authenticates them, and listings are no longer limited to the caller's own records). A published v2.0 config whose `authorization` is a plain boolean is still read.
+  
 - **The subscriber API verifies the token by default.** `impex.routes.subscriber_middleware` now defaults to `['api', CheckToken::class]` (Passport's `Laravel\Passport\Http\Middleware\CheckToken`); it was `['api']`, under which `OAuthClientResolver` took the client from a bearer token's `aud` claim that nothing had verified, so a forged token could act as any subscriber. A published config that sets the key keeps its value: make sure it names OAuth middleware.
-
+  
 - Inbound channels take JSON only. A request whose content type is not `application/json`, `application/*+json` or `application/x-ndjson` is answered `415`, and a body that does not parse as its type (an empty one, or an NDJSON line that is not JSON, included) `422`. Both are recorded in the ledger as failed (with the error, without the idempotency key) and start no flow. A signature is still checked first (`403`).
+  
 - Outbound channels send JSON only, on every transport. `ChannelSender` (and so `Impex::send()`) throws `NonJsonPayloadException` for a payload that is not valid JSON, before anything leaves or is recorded; `Impex::send()` with a string sends it only when it is JSON. A payload without a `Content-Type` header is sent as `application/json`.
+  
 - `OutboundMessage` loses `mailable`, and `OutboundMessage::mail()` is removed: a Mailable is no longer sent through a channel (see below).
+  
 - A streamed send (`OutboundMessage` `stream`) must be JSON: one document (`application/json`, the default) or NDJSON (`application/x-ndjson`); any other content type throws `NonJsonPayloadException`. The stream is checked as it is written (`Support\JsonStreamValidator`, `Support\ValidatingStream`): the first invalid byte stops the send (an HTTP upload aborts) and fails the receipt with the byte `offset`, recorded in the ledger. A file channel writes a stream to a temporary path and moves it into place only once all of it was JSON. A streamed body is now kept by the body policy (in the row or as an artifact, copied from a spool without being held) instead of by size alone, and replays unchanged; an NDJSON body cannot be edited (`MessageBodyResource` reason `ndjson`).
+  
 - Mail channels send a JSON payload, and the channel's mail handler builds the mail from it: a class implementing `Contracts\MailHandler` (`build(array $payload, ChannelConfig $channel): Mailable`), named in `options.handler`. Without one, `Mail\DefaultMailHandler` mails a subscription delivery as its digest (as before) and any other payload as its pretty-printed JSON with the channel's `subject`. The ledger records the JSON payload for a mail, not the MIME message; with `store_headers`, the mail's `to`, `subject` and `message-id` are kept as headers.
+  
 - File channels write the JSON payload; name their `path` `.json` (the examples now do).
+  
 - A ledger message whose body is not JSON (recorded before this release, or by the application's own `impex` mailer) cannot be replayed, edited or not: a `422`. Only a JSON body can be edited.
+  
 - `MessageBodyResource` loses `syntax` and gains the reason `not_json`; `BodySyntax` is removed.
+  
 - Mail recording is removed: the `impex` mail transport (`RecordingMailTransport`), the `RecordSentMail` listener and the `impex.mail` config (`channel`, `record_unwrapped`). Only mail sent through a mail channel is in the ledger; the application's own mail, notifications and password resets are not.
+  
 - `Impex::http()` and `Impex::record()` are unchanged and exempt from the JSON-only rule: they record traffic as it went over the wire, in any format, and are not channel sends. Their messages replay only when the body is JSON on a still-configured channel.
+  
 
 ### Upgrading
 
@@ -68,42 +94,56 @@ Every channel now carries JSON only, whatever its transport, mail included: a ma
 
    ```php
    final class LowStockMailHandler implements \RefactorCircus\Impex\Domains\Channel\Contracts\MailHandler
-   {
-       public function build(array $payload, ChannelConfig $channel): Mailable
-       {
-           return new LowStockMail($payload['sku']);
-       }
-   }
+{
+    public function build(array $payload, ChannelConfig $channel): Mailable
+    {
+        return new LowStockMail($payload['sku']);
+    }
+}
 
-   'ops-mail' => ['direction' => 'outbound', 'transport' => 'mail', 'options' => ['to' => 'ops@example.com', 'handler' => LowStockMailHandler::class]],
+'ops-mail' => ['direction' => 'outbound', 'transport' => 'mail', 'options' => ['to' => 'ops@example.com', 'handler' => LowStockMailHandler::class]],
+
    ```
-
-   A subscription delivered by mail needs no handler: `DefaultMailHandler` sends its digest.
+A subscription delivered by mail needs no handler: `DefaultMailHandler` sends its digest.
 13. Remove the `impex` mailer from `config/mail.php` (point `default` back at the real mailer) and the `mail` block from a published `config/impex.php`. The application's own mail, notifications and password resets are no longer in the ledger; to keep a mail there, send it through a mail channel with a handler.
 
 ### Changed
 
 - `refactor-circus/keystone` (and `refactor-circus/cortex`, a development dependency) are required at `^2.1`; the branch alias is `2.1.x-dev`.
+  
 - `openapi.json` documents the `401` answer on every operator operation, and its version is `2.1.0`; `@refactor-circus/impex-client` is `2.1.0` (`github:refactor-circus/impex#v2.1.0&path:/client`).
+  
 - The MCP web transport ships enabled behind `['api', 'auth:api']`.
+  
 - The route switch and the channel and subscriber route stacks are read through Keystone's `Package::flag()` with hard defaults (`routes.enabled` on, `channel_middleware` `['api']`, `subscriber_middleware` `['api', CheckToken::class]`).
+  
 - PHPStan points Larastan at the package's own `config/` directory (`configDirectories`), so the `env()` calls there are checked as config.
-
+  
 - `ReceiveMessageController` starts its channel's flow through `InboundProcessor`, which a replay shares.
+  
 - A mail message replays like any other outbound one: its (edited) JSON payload goes back through the channel's mail handler and is sent again.
+  
 
 ### Added
 
 - `RefactorCircus\Impex\Support\Authorization\ImpexAbilities`: the `impex.*` abilities with descriptions and default roles, defined from `ImpexServiceProvider::boot()`, and `viewer()`, which lifts the "only your own" limit from a listing for a holder of its `view` ability.
+  
 - Policy methods `RunPolicy::viewSettings()`, `ChannelPolicy::viewConfigured()`, `SubscriptionPolicy::export()` and `SubscriptionPolicy::viewStreams()`; `DeliveryPolicy::viewAny()` takes the subscription.
-
+  
 - `POST impex/messages/{message}/replay` (`impex.messages.replay`) and `replay-message-tool`, sharing `ReplayMessageAction` and `ReplayMessageData` (`body`, optional: absent replays the original unchanged). Inbound, the body is recorded on its channel and handed to the channel's flow through the same `InboundProcessor` the channel endpoint uses (profile, flow, queue), starting a new run; outbound, it is sent again through `ChannelSender` and the channel's transport, to the endpoint the original went to, with the channel's headers, signing and endpoint guard. Answers `201` with the new message. `MessageReplayingActionEvent` and `MessageReplayedActionEvent`; the latter is `Auditable`: its entry is about the original and records the replay's id and a summary of the edit (lines added and removed, sizes, sha256s), never the body.
+  
 - `GET impex/messages/{message}/body` (`impex.messages.body.show`) and `show-message-body-tool`, sharing `ShowMessageBodyAction`: the full body for an editor when it can be edited (`MessageBodyResource`: `available`, `editable`, `reason`, `body`, `content_type`, `editable_max_bytes`), otherwise why not (`not_kept`, `artifact_missing`, `binary`, `not_json`, `too_large`). Needs `view` on the message, as showing it does.
+  
 - A replay is refused with a `422` when the body was not kept or its artifact is gone, when the channel is gone, disabled, faces the other way or (inbound) starts no flow, when the body is not JSON (edited or not), when a body is sent for a binary one, when an edit is over the editable limit or is not valid JSON, and while replay is switched off.
+  
 - Abilities `impex.messages.replay` (a failed message: an error, an answer of 400 or more, a bad signature, or an inbound message whose run failed; `admin`) and `impex.messages.replay-any` (any message; no role), asked by `MessagePolicy::replay()`. `MessageModel::failed()` says which messages failed.
+  
 - Config `impex.messages.replay.enabled` (`IMPEX_MESSAGE_REPLAY_ENABLED`, on) and `impex.messages.replay.editable_max_bytes` (`IMPEX_MESSAGE_REPLAY_EDITABLE_MAX_BYTES`, 1 MiB).
+  
 - `MessageResource` carries `replayed_from_id`, `replayed_by_type`, `replayed_by_id` and `body_edited`, and `GET impex/messages` (and `list-messages-tool`) filters by `replayed_from`.
+  
 - The Atrium message page offers Retry (unchanged) and, for a JSON body, Edit and retry. The body is edited only in a form, never as raw text: fields typed by their value and kept that type, nested objects as collapsible sections, arrays of objects as tables with rows to edit, add, delete and reorder and nested cells opened in their own editor, other arrays as lists. The form writes the body back in its own layout, byte for byte when untouched. Review lists the changes in plain words ("lines row 1 qty: 2 → 3"). A body too large for the form or the editable limit says why and can still be retried unchanged; one that is not JSON says why and offers neither, since channels carry JSON only. Both the original and its replays link to each other.
+  
 
 ## [v2.0.0](https://github.com/Refactor-Circus/Impex/compare/v0.1.0...v2.0.0) - 2026-11-28
 
@@ -122,16 +162,23 @@ Impex is now a JSON API and an MCP server, with no PHP UI. The Atrium PHP plugin
 ### Added
 
 - **Three dashboard endpoints** in the `Run` domain, each authorized by `viewAny` on `RunModel` (`401` for a guest, `403` for a refused user) and scoped to the caller's own runs while `impex.authorization` is on:
+  
   - `GET impex/stats` (`impex.stats.show`): runs per status (every `RunStatus`, zero-filled), the active run count, the five latest failed runs and the inbound and outbound message counts over the last 24 hours. `messages` is `null` when the caller may not `viewAny` `MessageModel`.
   - `GET impex/search?q=` (`impex.search.index`): runs whose flow contains `q` or whose id starts with it (`%`, `_` and `\` match literally), newest first, as a `RunResource` collection. `q` is trimmed and 1–255 characters; `limit` is 1–25, default 5.
   - `GET impex/settings-summary` (`impex.settings-summary.show`): the effective `retention`, `limits` and `artifacts` settings and `preview_bytes`, a fixed list of keys, so nothing a host adds under those sections is exposed.
-
+  
   They call `ShowRunStatsAction`, `SearchRunsAction` and `ShowSettingsSummaryAction`, which dispatch `RunStatsShowingActionEvent`/`RunStatsShownActionEvent`, `RunsSearchingActionEvent`/`RunsSearchedActionEvent` and `SettingsSummaryShowingActionEvent`/`SettingsSummaryShownActionEvent`. They have no MCP tools: they are declared exceptions to the parity rule, and agents use `list-runs-tool`.
+  
 - **`openapi.json`**, an OpenAPI 3.1 document of the operator API committed at the package root. Each operation's `operationId` is its route name. It is exported by `dedoc/scramble` (a development dependency only) from the Testbench workbench.
+  
 - **`@refactor-circus/impex-client`** (2.0.0) in `client/`: a typed TypeScript client generated from `openapi.json` with `openapi-typescript`. `createImpexClient({ baseUrl, ...})` wraps `openapi-fetch`'s `createClient<paths>`, and the `paths`, `components` and `operations` types are exported. It ships TypeScript source with no build step and is installed as a git dependency on the release tag (pnpm: `github:refactor-circus/impex#v2.0.0&path:/client`).
+  
 - **Ships its Atrium module.** The Vue sources of Impex's Atrium front end (pages, widgets, tabs, settings panel, search and live resolvers) moved from Atrium into `atrium/` and build with Atrium's Vite preset into the committed `dist/atrium/` (`atrium.js`, `chunks/`, `atrium.css`, `build.json`). `composer.json` declares it under `extra.atrium` (`key`, `integration`, `scripts`, `styles`); Atrium v2 discovers it and injects it into its page. Its pages and components compose Nuxt UI 4 and the SDK's `Atrium*` components (`UTable`, `UForm`, `AtriumPageHeader`, `AtriumState`), as Atrium's own do; a guard test fails on a raw `<table>`, `<button>`, `<input>`, `<select>`, `<textarea>`, `<details>` or `<a href>`.
+  
 - **Declares its Atrium integration in a manifest.** Impex's nav items, widgets, settings panel, search source, screens, `impex.atrium` feature and the `impex.run-link` hook (placed by `atrium.integrations.impex.run_link.screens`, by default on Showroom's `showroom.transfers` row actions) are a static JSON manifest, `atrium/src/integration.json`, built to `dist/atrium/integration.json` and named by `extra.atrium.integration`. Atrium no longer declares Impex's integration itself; there is still no Atrium PHP in Impex. It is JavaScript only, with no Composer dependency on Atrium. A Pest test checks the declared files exist and the build is fresh, and the CI `ui` job type-checks, tests, rebuilds and diffs it.
+  
 - **`composer client:generate`** regenerates `openapi.json`, `client/src/schema.d.ts` and `client/openapi.sha256` in that order; `composer openapi:generate` exports the document alone. A Pest test fails when `openapi.json` or its checksum is stale, and the CI `client` job regenerates everything, fails on any diff and type-checks the client.
+  
 
 ### Removed
 
@@ -174,23 +221,39 @@ Impex is now a JSON API and an MCP server, with no PHP UI. The Atrium PHP plugin
 ### Added
 
 - **Configurable table names.** `impex.tables` names every table Impex creates, keyed by a short name (`'runs' => 'impex_runs'`); migrations, models, validation rules and the engine's claim, lease, batch, signal and fan-out queries all read it through `RefactorCircus\Impex\Support\Tables`. Rename before migrating; a published config that lists only some keeps the defaults for the rest.
+  
 - Every model has a policy registered from `impex.policies`, checked by an arch test. `Support\Policies\Policy::allowsOnParent()` asks the Gate about a parent model for a child policy (a user the Gate cannot act as is refused).
+  
 - **Faster, steadier delivery.** A subscription's next batch is read with two primary-key queries instead of one join: on MySQL the join could be planned from the events table, scanning every event after the cursor — every subscription's — for each batch of one, so a batch's cost grew with the whole stream. Fan-out's history lookup is split the same way. A delivered batch's record and cursor commit in one transaction, and a delivery lock that cannot be released is reported instead of failing a finished job.
-
+  
 - **Channel screens.** Create, change, rotate the secret of, and delete stored channels from Atrium; configured channels are shown read-only.
+  
 - **A paused flow is paused everywhere.** `Impex::run()` refuses a disabled flow from any trigger, not only the API; an inbound channel bound to one answers `503` with `Retry-After`.
+  
 - **Flow overrides route and default runs.** `impex_flows.queue` and `queue_connection` now apply to new runs (an inbound channel's own `queue` wins), and `defaults` fills the `handle()` parameters a caller left out, by name — a nightly sweep's batch size, say, retuned without a deploy.
+  
 - **Failed batch items back off** before their next attempt, as failed steps do.
+  
 - **Faster pruning.** Runs prune in bulk (their children cascade); artifacts prune a thousand at a time with one bulk file delete per disk. New indexes on `impex_run_steps.expires_at` and `impex_runs (status, finished_at)`.
+  
 - **A benchmark** in the workbench: `vendor/bin/testbench impex:bench`.
+  
 - **Job middleware from config.** `impex.jobs.middleware` gives Impex's queued jobs queue middleware by job class, with `*` for all of them: a middleware class, `[class, ...constructor arguments]`, or a `RefactorCircus\Impex\Contracts\JobMiddlewareFactory` that builds middleware for the job in hand (a `WithoutOverlapping` keyed by subscription, say).
+  
 - **Batch item leases are reclaimed.** `impex:tick` takes back items whose worker died mid-attempt once their lease lapses, counting the attempt, so an item that keeps killing its worker fails instead of blocking its batch. `ProcessBatchItem` implements Laravel's `Interruptible`: when the worker times it out (Laravel 13.34+, `pcntl`), it gives the item up at once rather than waiting for the lease.
+  
 - **Outbound channels.** Channels now go both ways and can be stored at runtime (`impex_channels`) as well as configured; a stored channel wins over a configured one of the same name. `Impex::send($channel, $message)` sends through a channel's transport — `http`, `mail`, `file`, or one registered with `Impex::transports()->extend()` — and returns a `Receipt`; a failed send is a failed receipt, not an exception. HTTP sends through a channel with a secret are signed (`StandardWebhooksSigner` by default, every secret signing during a rotation). Endpoints an outside party supplied are held to the `EndpointGuard`: https only, no private or reserved addresses, the request pinned to the address that was checked. Channel CRUD and secret rotation over the API (`/impex/channels`) and MCP.
+  
 - **Mail recording.** The `impex` mail transport wraps a real mailer and records every mail it sends, failures included; `impex.mail.record_unwrapped` records other mailers' mail from `MessageSent`.
+  
 - **Subscriptions.** Streams (`Impex::streams()`), subscribers, subscriptions, change detection, fan-out, batched signed push delivery with backoff and a circuit breaker, a cursor feed, full exports, and a subscriber API under `/impex/subscriber` authenticated by the application's OAuth middleware (`impex.routes.subscriber_middleware`). Snapshot streams are touched and diffed per topic; append streams publish discrete events. Operator API, MCP tools and an Atrium **Subscriptions** screen. `impex:tick` queues detection and due deliveries; `impex:prune` prunes subscription events (`retention.events_days`) and deliveries (`retention.deliveries_days`).
+  
 - `StandardWebhooksValidator` for inbound channels, and every secret in a channel's `credentials.secrets` accepted beside its `signing_secret`.
+  
 - Ledger rows keep a body's sha256 (`body_sha256`), its encoding, and the subscription delivery that sent it (`delivery_id`); `impex_messages` gains an index on `(channel, occurred_at)`.
+  
 - The package's section in Atrium's sidebar rail has its own icon (`arrows-right-left`) and a fixed place in the rail.
+  
 
 ### Fixed
 
@@ -202,17 +265,29 @@ Impex is now a JSON API and an MCP server, with no PHP UI. The Atrium PHP plugin
 ### Breaking
 
 - Requires `laravel/framework` `^13.34`, for jobs being told when a worker times them out.
+  
 - The Channels nav item and screens follow `ChannelPolicy` (`viewAny`), like the other screens, instead of showing to anyone signed in. The bundled policy still allows everyone.
+  
 - `RunModel` prunes with `MassPrunable`: no model events fire for pruned runs.
+  
 - Channel classes move to a new `Channel` domain: `RefactorCircus\Impex\Domains\Message\{Contracts\ChannelProfile, Contracts\SignatureValidator, Data\ChannelConfig, Services\ChannelRegistry, Support\HmacSha256Validator, Support\ProcessEverything, Exceptions\UnknownChannelException, Actions\ListChannelsAction}` → `RefactorCircus\Impex\Domains\Channel\...`. The inbound receive controller is `Message\Http\Controllers\ReceiveMessageController`, and a configured channel's custom-path route is named `impex.channels.receive.{name}`. An outbound or disabled channel no longer receives (`404`).
+  
 - `GET /impex/channels` lists outbound channels too, with each one's `transport`, `status`, `body_policy` and `options`; filter with `?direction=inbound`.
+  
 - The ledger is written with a query-builder insert: `MessageModel` lifecycle events no longer fire for recorded messages (`MessageRecorded` still does). Bodies are kept whole in the new `body` column up to the artifact threshold instead of only as a 2KB preview, and the `MessageModel::body()` relation is renamed `bodyArtifact()`.
+  
 - Outbound HTTP through `Impex::http()` is recorded when it fails without a response too, with the request headers the channel names in `store_headers`.
+  
 - A run's idempotency key is unique per flow (`(flow, idempotency_key)`), not globally, and a concurrent duplicate returns the first run instead of failing.
+  
 - New tables: `impex_channels`, `impex_subscribers`, `impex_subscriptions`, `impex_subscription_subjects`, `impex_stream_touches`, `impex_subject_states`, `impex_events`, `impex_subscription_events`, `impex_deliveries`.
+  
 - Impex ships no stylesheet and no Blade components; Atrium owns them all. `resources/css/atrium.css` and its `Atrium::css()` registration are gone (every utility the screens use is in Atrium's stylesheet), the `<x-impex::status>` component is now the `impex::ui.partials.status-dot` partial (`@include('impex::ui.partials.status-dot', ['status' => $run->status])`), and the `impex::ui.partials.status` partial is replaced by `<x-atrium::flash />`. Republish `impex-views` if you customised them.
+  
 - `RefactorCircus\Impex\Atrium\ScreenAccess::allowsFor()` is gone: `allows($ability, $subject, $arguments = [], ?Request $request = null)` takes the request instead, and delegates to Atrium's shared `ScreenAccess::allows('impex', ...)` once operators are let through.
+  
 - Impex now stands on [refactor-circus/keystone](https://github.com/Refactor-Circus/Keystone), the shared runtime of the Refactor Circus suite, and its local copies are gone. `ImpexServiceProvider` extends `PackageServiceProvider` and registers Impex with the suite's `PackageRegistry` (key `impex`); policies, the MCP server, Cortex and the Atrium plugin are wired through its helpers, reading the same `impex.*` config keys as before. Old → new:
+  
   - `RefactorCircus\Impex\Contracts\ActionStartingEvent`, `ActionFinishedEvent`, `ModelLifecycleEvent` → `RefactorCircus\Keystone\Contracts\...` (listen to these to hear every package of the suite)
   - `RefactorCircus\Impex\Support\Models\Concerns\DispatchesModelEvents` → `RefactorCircus\Keystone\Models\Concerns\DispatchesModelEvents`
   - `RefactorCircus\Impex\Http\Request` → `RefactorCircus\Keystone\Http\Requests\Request`
@@ -222,9 +297,11 @@ Impex is now a JSON API and an MCP server, with no PHP UI. The Atrium PHP plugin
   - `RefactorCircus\Impex\Cortex\CortexIntegration` → `RefactorCircus\Keystone\Cortex\CortexIntegration`, built with `CortexIntegration::for($package)`; agent tool calls are now marked with the `cortex` surface
   - `RefactorCircus\Impex\Support\ServiceProvider` → `RefactorCircus\Keystone\Support\ServiceProvider` (the inbound channel route group moves into `MessageServiceProvider`)
   - `ImpexServer` extends `RefactorCircus\Keystone\Mcp\Server`, which serves the Cortex instructions override; `ImpexException` extends `RefactorCircus\Keystone\Exceptions\PackageException`; `Support\Policies\Policy` extends `RefactorCircus\Keystone\Policies\Policy`.
+  
 - Every `ImpexException` thrown during an HTTP request now answers `409` with its message as JSON, as `CannotSignalTerminalRunException` already did. A disabled flow, for example, was a `500`.
-
+  
 - The package is reorganised into domain modules (`src/Domains/Run`, `Flow`, `Signal`, `Batch`, `Message`, `Artifact`), mirroring the mono application's layout. Classes move namespaces and the models gain a `Model` suffix (`Run` → `RunModel`, ...); there are no aliases for the old class names, so update imports, `impex.policies` keys and any `impex.channels` profile or validator classes. The flow DSL base classes (`Flow`, `ResumableAction`) and the builders move to `Domains\Flow\Support`, and the engine and its collaborators to `Domains\Run\Services` - rebind them by their new names. Config keys, route names and paths, MCP tool names, publish tags, views, translations, tables and model event class names are unchanged. Package-wide pieces keep their names: `ImpexServiceProvider`, the `Impex` class and facade, `ImpexPlugin`, `Badges`, the event contracts, `Http\Request`, `Mcp\Request`, `Mcp\Tool`, `Mcp\ImpexServer`, `ImpexException`, `Support\Locks`, `Testing\Flows`, `CortexIntegration` and `PruneCommand`. The queued jobs (`DriveRun`, `ExecuteStep`, `ProcessBatchItem`, `SeedBatch`) keep their `RefactorCircus\Impex\Jobs` names, so jobs already on a queue still run. Each model keeps its old class name as its morph alias, so values stored under it (a run owner's `owner_type`, an audit subject) still resolve, and `ImpexSupportFeature` keeps its Pennant stored name (`RefactorCircus\Impex\Features\ImpexSupportFeature`). The JSON API routes now load from each domain (`routes/impex.php` is gone). References to Atrium, Cortex and PennantPlus follow their domain-module renames. Old → new:
+  
   - `RefactorCircus\Impex\Access\Authorizer` → `RefactorCircus\Impex\Support\Authorizer`
   - `RefactorCircus\Impex\Actions\AttachRunOwnerAction` → `RefactorCircus\Impex\Domains\Run\Actions\AttachRunOwnerAction`
   - `RefactorCircus\Impex\Actions\CancelRunAction` → `RefactorCircus\Impex\Domains\Run\Actions\CancelRunAction`
@@ -532,19 +609,26 @@ Impex is now a JSON API and an MCP server, with no PHP UI. The Atrium PHP plugin
   - `RefactorCircus\Impex\Support\MessageRecorder` → `RefactorCircus\Impex\Domains\Message\Services\MessageRecorder`
   - `RefactorCircus\Impex\Support\OutboundRecorder` → `RefactorCircus\Impex\Domains\Message\Services\OutboundRecorder`
   - `RefactorCircus\Impex\Support\PayloadStore` → `RefactorCircus\Impex\Domains\Artifact\Services\PayloadStore`
+  
 
 ### Added
 
 - With an audit log (refactor-circus/keen) installed, the run and message pages show that record's history and the runs page the whole of Impex's, through `<x-atrium::audit-trail source="impex" />`. Nothing renders without one; run steps stay out of it.
+  
 - The run, message and settings details use `x-atrium::description-list`.
+  
 - A test asserts `AtriumStyles::missingClasses()` and `inlineStyles()` are empty for Impex's views.
+  
 - `GET impex/history` (`impex.history.index`) and the `list-impex-history-tool` MCP tool list Impex's audit entries, newest first, once an audit log ([refactor-circus/keen](https://github.com/Refactor-Circus/Keen)) is installed. Until then the route answers `404` and the tool explains that none is installed.
-
+  
 - Atrium screens follow Atrium's screen conventions (needs Atrium f5eb488 or later): every action is an icon button (`<x-atrium::icon-button>`), run, step, flow and channel/message signature states are status dots (the `impex::ui.partials.status-dot` partial, with `data-status`), and every Impex nav item has a Heroicons icon. `Badges::forStatus()`, `forFlow()` and `forSignature()` decide every colour; `info` is kept for pending (`pending`, and a run `waiting` on a signal).
+  
 - The dashboard asks the same policies as the JSON API and MCP tools: nav items, widgets, search, cards and buttons are shown only when their action would be allowed, through `RefactorCircus\Impex\Http\Ui\ScreenAccess` and the `@impexCan` Blade conditional.
+  
 - `ImpexSupportFeature` (needs `refactor-circus/pennantplus`) and `impex.atrium.features`: turning the feature off globally hides Impex in Atrium and 404s its pages. Classes that are not installed are skipped.
-
+  
 - `impex.atrium.show_all` (default `false`): dashboard operators. `true` makes everyone past Atrium's gate an operator, a string names a Gate ability that does. On the Atrium screens only, an operator's lists, nav badge, widgets and search cover every run and message (including unowned scheduled and channel runs) and every Impex control is allowed to them; the JSON API and MCP tools are unaffected. `ScreenAccess::viewer()`, `operator()` and `allowsFor()` expose the decision.
+  
 
 ### Changed
 
@@ -556,51 +640,82 @@ Impex is now a JSON API and an MCP server, with no PHP UI. The Atrium PHP plugin
 ### Fixed
 
 - `POST /impex/subscribers/{subscriber}/subscriptions` (the operator API) answered 404 for every subscriber: the route now binds the subscriber from its path.
+  
 - The channels screen read a `signed` key the action never returns, so every channel showed as unsigned; it now reads `verifies_signatures`.
-
+  
 - Cortex integration: when `refactor-circus/cortex` is installed, the MCP server registers with it as `impex` and every tool joins its tool registry (tagged `impex`), so agents can use them. Published instruction and tool description overrides are served to MCP clients and agents. Configured under `impex.cortex`; Cortex stays optional.
+  
 - `ImpexServer::TOOLS`, the server's tool catalog as a flat list.
+  
 - Model events: every model fires a class-based event for each Eloquent hook (`RunCreatingEvent`, `RunStepCreatedEvent`, ...), mapped by the `DispatchesModelEvents` trait.
+  
 - Action events: every action fires a start event before its work and a finish event after commit, on success (`FlowRunningActionEvent` / `FlowRanActionEvent`, ...).
+  
 - `ModelLifecycleEvent`, `ActionStartingEvent` and `ActionFinishedEvent` contracts, to listen to a whole family at once.
+  
 - Policies for every model (`RunPolicy`, `RunStepPolicy`, `RunOwnerPolicy`, `SignalPolicy`, `TimerPolicy`, `BatchPolicy`, `BatchItemPolicy`, `MessagePolicy`, `ArtifactPolicy`, `FlowOverridePolicy`), registered with the Gate from the new `impex.policies` config. A run's owners may do anything with it; child models defer to their run through the Gate, so replacing the run policy flows down.
+  
 - `impex.authorization` (on by default): every HTTP endpoint and MCP tool acts as the authenticated user, lists only the runs they own and those runs' messages, attaches them as `owner` of runs they start, and checks each call against the model's policy. Inbound channel endpoints stay signature-authenticated.
+  
 - `ListRunOwnersAction`, with `RunOwnersListingActionEvent` / `RunOwnersListedActionEvent`; the run-owner endpoint and tool now go through it.
+  
 - `ListRunsAction` and `ListMessagesAction` take an optional `$viewer`, and `RunFlowAction` an optional `$owner`; their action events carry them.
+  
 - Replay engine: deterministic `handle()` replay, lease-before-execute step
   claiming, rollback, `parallel()`, `sideEffect()`, signals and timers
+  
 - Resume protocol (`ResumableAction`) so a step can span more invocations than
   the platform's execution ceiling allows, checkpointing before it is killed
+  
 - `fanOut()` with a collection fingerprint, optional `keyBy()`, and a
   configurable cap; `batch()` for unbounded work, one history step whatever the
   item count
+  
 - Artifact offload for payloads above the inline threshold
+  
 - Flow registry with `impex_flows` runtime overrides for enable/disable and
   schedule
+  
 - Messages ledger with inbound channels (signature validation, profiles,
   idempotency) and an outbound HTTP recorder
+  
 - Polymorphic run owners, with no user/team/customer tables shipped
+  
 - HTTP API over the Action + `persist()` layering
+  
 - Commands: `impex:tick`, `impex:run`, `impex:prune`
+  
 - MCP server with fourteen tools at parity with the HTTP API, enforced by an
   arch test with a declared-exceptions list
+  
 - Vue 3 dashboard, prebuilt into `public/`, with session, token, oauth (PKCE)
   and custom auth modes
+  
 - Bundled Boost skill with determinism and serverless references
+  
 - Full documentation set under `docs/`
-
+  
 - Signal builder: `signal($name)->timeoutAfter()->default()->orFail()->wait()`
+  
 - `Impex::signalIfRunning()`, the `signalable()` scope, and `impex:signal`
-
+  
 - Child workflows: `child()` with `closePolicy()`, `detached()` and `withTags()`
+  
 - Versioning: a `VERSION` constant per flow, `$this->version()` to branch on it,
   and a guard that refuses a slug repointed at a different class
+  
 - Deadlines on runs and steps, enforced by `impex:tick`
+  
 - `Impex::runSync()`, and `wait: true` on the trigger endpoint and MCP tool
+  
 - `unit()` groups with `onRollbackFailure()` and `rollbackTogether()`
+  
 - `optionalAction()`
+  
 - `Impex::query()` with `handles()`, and `Impex::handle()`
+  
 - `RefactorCircus\Impex\Testing\Flows` assertion helpers
+  
 
 ### Changed
 
@@ -629,21 +744,30 @@ Impex is now a JSON API and an MCP server, with no PHP UI. The Atrium PHP plugin
 ### Fixed
 
 - `config/impex.php` now lists `limits.resume_margin_seconds`, `limits.max_resumptions` and `timers.enabled`, which the engine already read with those defaults.
+  
 - The MCP server instructions and docs name the tools as they are served (`run-flow-tool`, ...), behind `search_tools` / `execute_tools`.
+  
 - Signalling a finished run now throws `CannotSignalTerminalRunException`
   (409 over HTTP) instead of silently writing a row nothing would consume.
+  
 - A timed out signal wait is recorded as skipped rather than completed with
   null, so a genuine null payload is distinguishable from nobody answering.
+  
 - `expiresAt()` was recorded but never enforced, so a step deadline silently did
   nothing. Deadlines are now swept by `impex:tick`.
+  
 - `flow_version` was never written, so the divergence detection the docs
   described did not exist.
+  
 - `impex.limits.sync_seconds` was configuration with no code behind it.
+  
 - A failed rollback re-selected the same target on the next drive, looping
   the rollback forever. It now halts or skips according to the group's policy.
-
+  
 - Flow registry precedence no longer depends on boot order. Application config
   always wins over a package's runtime registration; previously whichever
   happened to be read first won.
+  
 - Two packages registering the same flow slug now raises
   `FlowCollisionException` instead of the second silently shadowing the first.
+  
