@@ -19,3 +19,11 @@
 **Tests.** 1.7: `git diff --stat main -- tests` (and against `origin/main`) lists ten files: ArchTest, Cortex/CortexTest, CortexTestCase, Feature/ComposerTest, Feature/ConfigPatternTest, Feature/HistoryTest, Feature/Mcp/OutputSchemaTest, Feature/MessageReplayTest, Feature/NoHistoryUiTest and TestCase. Each is in group 1's file list, so criterion 12 holds for tests. Outside tests, `config/impex.php` changes only its Auditing and Cortex banners (keys, env names and defaults unchanged), no `publishes()` call changed, and the history route and tool keep their names now that Keen serves them (HistoryTest asserts both). 1.8: not run here, per the job prompt; the gate runs pest, lint and analyse.
 
 **Deviations.** None.
+
+## Group 1 (retry)
+
+**Files.** No code change; only this file. 1.7 and 1.8 were already ticked.
+
+**Tests.** 1.7 re-checked: `git diff --stat main -- tests` still lists the same ten files (ArchTest, Cortex/CortexTest, CortexTestCase, Feature/ComposerTest, Feature/ConfigPatternTest, Feature/HistoryTest, Feature/Mcp/OutputSchemaTest, Feature/MessageReplayTest, Feature/NoHistoryUiTest, TestCase), all in group 1's file list. Every non-test path in `git diff --stat main` is in group 1's list or the spec folder. 1.8: `composer lint:check` (Pint) passed and `composer analyse` (PHPStan) passed with 0 errors; `vendor/bin/pest` was not run here, per the job prompt; the gate runs it. `vendor/refactor-circus/{keystone,keen,cortex}` are still symlinks to the three v3 worktrees.
+
+**Deviations.** None.
