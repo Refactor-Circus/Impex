@@ -1,6 +1,16 @@
 # Release Notes
 
-## [Unreleased](https://github.com/Refactor-Circus/Impex/compare/v3.0.1...HEAD)
+## [Unreleased](https://github.com/Refactor-Circus/Impex/compare/v3.0.2...HEAD)
+
+### Changed
+
+- Require `laravel/mcp` `^1.3`, up from its earlier minimum: past both fixed advisories (the OAuth redirect, fixed in 1.0.1, and the client redirect SSRF, fixed in 1.2.1).
+
+### Fixed
+
+- Composer no longer ignores `PKSA-4hy6-m98j-dz9f`, `PKSA-8qx3-n5y5-vvnd`, `PKSA-88pq-9bwm-q4nh`: Packagist has corrected those advisories' version ranges, so the ignore entries are no longer needed.
+
+## [v3.0.2](https://github.com/Refactor-Circus/Impex/compare/v3.0.1...v3.0.2) - 2026-12-10
 
 ### Changed
 
@@ -105,13 +115,14 @@ Every channel now carries JSON only, whatever its transport, mail included: a ma
    ```php
    final class LowStockMailHandler implements \RefactorCircus\Impex\Domains\Channel\Contracts\MailHandler
 {
-    public function build(array $payload, ChannelConfig $channel): Mailable
-    {
-        return new LowStockMail($payload['sku']);
-    }
+ public function build(array $payload, ChannelConfig $channel): Mailable
+ {
+     return new LowStockMail($payload['sku']);
+ }
 }
 
 'ops-mail' => ['direction' => 'outbound', 'transport' => 'mail', 'options' => ['to' => 'ops@example.com', 'handler' => LowStockMailHandler::class]],
+
 
    ```
 A subscription delivered by mail needs no handler: `DefaultMailHandler` sends its digest.
