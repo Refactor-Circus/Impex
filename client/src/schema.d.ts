@@ -733,23 +733,6 @@ export interface components {
          * @enum {string}
          */
         ChannelStatus: "active" | "disabled";
-        /** DeliveryResource */
-        DeliveryResource: {
-            id: string;
-            subscription_id: string;
-            first_event_id: string;
-            last_event_id: string;
-            events: number;
-            /** @enum {string} */
-            status: "succeeded" | "failed";
-            message_id: string | null;
-            status_code: number | null;
-            duration_ms: number | null;
-            error: {
-                [key: string]: unknown;
-            } | null;
-            attempted_at: string;
-        };
         /**
          * DeliveryStatus
          * @enum {string}
@@ -834,8 +817,8 @@ export interface components {
             /** @enum {string|null} */
             close_policy: "abandon" | "cancel" | "fail" | null;
             expires_at: string | null;
-            owners?: components["schemas"]["RunOwnerResource"][];
-            steps?: components["schemas"]["RunStepResource"][];
+            owners: string[];
+            steps: string[];
             started_at: string | null;
             finished_at: string | null;
             created_at: string | null;
@@ -848,7 +831,7 @@ export interface components {
                     [key: string]: number;
                 };
                 active: number;
-                recent_failures: components["schemas"]["RunResource"][];
+                recent_failures: string[];
             };
             messages: {
                 window_hours: number;
@@ -861,36 +844,6 @@ export interface components {
          * @enum {string}
          */
         RunStatus: "pending" | "running" | "waiting" | "rolling_back" | "completed" | "failed" | "cancelled";
-        /** RunStepResource */
-        RunStepResource: {
-            id: string;
-            /** @enum {string} */
-            phase: "forward" | "rollback";
-            sequence: number;
-            /** @enum {string} */
-            type: "action" | "rollback" | "side_effect" | "signal" | "fan_out" | "batch" | "child" | "timer";
-            name: string;
-            /** @enum {string} */
-            status: "pending" | "running" | "completed" | "failed" | "undone" | "skipped";
-            attempts: number;
-            max_attempts: number;
-            resumptions: number;
-            undone: boolean;
-            undoes_sequence: number | null;
-            unit_id: string | null;
-            expires_at: string | null;
-            error: {
-                [key: string]: unknown;
-            } | null;
-            /**
-             * @description Payloads are deliberately not inlined: a step result can be
-             *     hundreds of megabytes on the artifact disk.
-             */
-            has_result: boolean;
-            result_artifact_id: string | null;
-            started_at: string | null;
-            completed_at: string | null;
-        };
         /**
          * RunTrigger
          * @enum {string}
@@ -1526,7 +1479,7 @@ export interface operations {
                         message: "Auditing is turned off for this package.";
                     } | {
                         /** @constant */
-                        message: "No audit log is installed. Install refactor-circus/keen to record history.";
+                        message: "No audit log is available.";
                     };
                 };
             };
@@ -1551,7 +1504,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Array of `MessageResource` */
+            /** @description Array of items */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1736,7 +1689,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Array of `RunResource` */
+            /** @description Array of items */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1970,14 +1923,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Array of `RunOwnerResource` */
+            /** @description Array of items */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        data: components["schemas"]["RunOwnerResource"][];
+                        data: string[];
                     };
                 };
             };
@@ -2059,7 +2012,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Array of `RunResource` */
+            /** @description Array of items */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2291,14 +2244,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Array of `RunStepResource` */
+            /** @description Array of items */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        data: components["schemas"]["RunStepResource"][];
+                        data: string[];
                     };
                 };
             };
@@ -2425,14 +2378,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Array of `SubscriberResource` */
+            /** @description Array of items */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        data: components["schemas"]["SubscriberResource"][];
+                        data: string[];
                     };
                 };
             };
@@ -2606,7 +2559,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Array of `SubscriptionResource` */
+            /** @description Array of items */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2920,14 +2873,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Array of `DeliveryResource` */
+            /** @description Array of items */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        data: components["schemas"]["DeliveryResource"][];
+                        data: string[];
                     };
                 };
             };
@@ -2952,14 +2905,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Array of `SubscriptionResource` */
+            /** @description Array of items */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        data: components["schemas"]["SubscriptionResource"][];
+                        data: string[];
                     };
                 };
             };
@@ -3258,14 +3211,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Array of `DeliveryResource` */
+            /** @description Array of items */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        data: components["schemas"]["DeliveryResource"][];
+                        data: string[];
                     };
                 };
             };

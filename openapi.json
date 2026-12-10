@@ -773,7 +773,7 @@
                                             "properties": {
                                                 "message": {
                                                     "type": "string",
-                                                    "const": "No audit log is installed. Install refactor-circus/keen to record history."
+                                                    "const": "No audit log is available."
                                                 }
                                             },
                                             "required": [
@@ -876,7 +876,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Array of `MessageResource`",
+                        "description": "Array of items",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1416,7 +1416,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Array of `RunResource`",
+                        "description": "Array of items",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2208,7 +2208,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Array of `RunOwnerResource`",
+                        "description": "Array of items",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2217,7 +2217,7 @@
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/components/schemas/RunOwnerResource"
+                                                "type": "string"
                                             }
                                         }
                                     },
@@ -2376,7 +2376,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Array of `RunResource`",
+                        "description": "Array of items",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3194,7 +3194,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Array of `RunStepResource`",
+                        "description": "Array of items",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3203,7 +3203,7 @@
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/components/schemas/RunStepResource"
+                                                "type": "string"
                                             }
                                         }
                                     },
@@ -3488,7 +3488,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Array of `SubscriberResource`",
+                        "description": "Array of items",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3497,7 +3497,7 @@
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/components/schemas/SubscriberResource"
+                                                "type": "string"
                                             }
                                         }
                                     },
@@ -3829,7 +3829,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Array of `SubscriptionResource`",
+                        "description": "Array of items",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -4536,7 +4536,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Array of `DeliveryResource`",
+                        "description": "Array of items",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -4545,7 +4545,7 @@
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/components/schemas/DeliveryResource"
+                                                "type": "string"
                                             }
                                         }
                                     },
@@ -4672,7 +4672,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Array of `SubscriptionResource`",
+                        "description": "Array of items",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -4681,7 +4681,7 @@
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/components/schemas/SubscriptionResource"
+                                                "type": "string"
                                             }
                                         }
                                     },
@@ -5212,7 +5212,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Array of `DeliveryResource`",
+                        "description": "Array of items",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -5221,7 +5221,7 @@
                                         "data": {
                                             "type": "array",
                                             "items": {
-                                                "$ref": "#/components/schemas/DeliveryResource"
+                                                "type": "string"
                                             }
                                         }
                                     },
@@ -5369,75 +5369,6 @@
                     "disabled"
                 ],
                 "title": "ChannelStatus"
-            },
-            "DeliveryResource": {
-                "type": "object",
-                "properties": {
-                    "id": {
-                        "type": "string"
-                    },
-                    "subscription_id": {
-                        "type": "string"
-                    },
-                    "first_event_id": {
-                        "type": "string"
-                    },
-                    "last_event_id": {
-                        "type": "string"
-                    },
-                    "events": {
-                        "type": "integer"
-                    },
-                    "status": {
-                        "type": "string",
-                        "enum": [
-                            "succeeded",
-                            "failed"
-                        ]
-                    },
-                    "message_id": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
-                    },
-                    "status_code": {
-                        "type": [
-                            "integer",
-                            "null"
-                        ]
-                    },
-                    "duration_ms": {
-                        "type": [
-                            "integer",
-                            "null"
-                        ]
-                    },
-                    "error": {
-                        "type": [
-                            "object",
-                            "null"
-                        ],
-                        "additionalProperties": {}
-                    },
-                    "attempted_at": {
-                        "type": "string"
-                    }
-                },
-                "required": [
-                    "id",
-                    "subscription_id",
-                    "first_event_id",
-                    "last_event_id",
-                    "events",
-                    "status",
-                    "message_id",
-                    "status_code",
-                    "duration_ms",
-                    "error",
-                    "attempted_at"
-                ],
-                "title": "DeliveryResource"
             },
             "DeliveryStatus": {
                 "type": "string",
@@ -5783,13 +5714,13 @@
                     "owners": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/RunOwnerResource"
+                            "type": "string"
                         }
                     },
                     "steps": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/RunStepResource"
+                            "type": "string"
                         }
                     },
                     "started_at": {
@@ -5829,6 +5760,8 @@
                     "parent_run_id",
                     "close_policy",
                     "expires_at",
+                    "owners",
+                    "steps",
                     "started_at",
                     "finished_at",
                     "created_at",
@@ -5854,7 +5787,7 @@
                             "recent_failures": {
                                 "type": "array",
                                 "items": {
-                                    "$ref": "#/components/schemas/RunResource"
+                                    "type": "string"
                                 }
                             }
                         },
@@ -5905,131 +5838,6 @@
                     "cancelled"
                 ],
                 "title": "RunStatus"
-            },
-            "RunStepResource": {
-                "type": "object",
-                "properties": {
-                    "id": {
-                        "type": "string"
-                    },
-                    "phase": {
-                        "type": "string",
-                        "enum": [
-                            "forward",
-                            "rollback"
-                        ]
-                    },
-                    "sequence": {
-                        "type": "integer"
-                    },
-                    "type": {
-                        "type": "string",
-                        "enum": [
-                            "action",
-                            "rollback",
-                            "side_effect",
-                            "signal",
-                            "fan_out",
-                            "batch",
-                            "child",
-                            "timer"
-                        ]
-                    },
-                    "name": {
-                        "type": "string"
-                    },
-                    "status": {
-                        "type": "string",
-                        "enum": [
-                            "pending",
-                            "running",
-                            "completed",
-                            "failed",
-                            "undone",
-                            "skipped"
-                        ]
-                    },
-                    "attempts": {
-                        "type": "integer"
-                    },
-                    "max_attempts": {
-                        "type": "integer"
-                    },
-                    "resumptions": {
-                        "type": "integer"
-                    },
-                    "undone": {
-                        "type": "boolean"
-                    },
-                    "undoes_sequence": {
-                        "type": [
-                            "integer",
-                            "null"
-                        ]
-                    },
-                    "unit_id": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
-                    },
-                    "expires_at": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
-                    },
-                    "error": {
-                        "type": [
-                            "object",
-                            "null"
-                        ],
-                        "additionalProperties": {}
-                    },
-                    "has_result": {
-                        "type": "boolean",
-                        "description": "Payloads are deliberately not inlined: a step result can be\nhundreds of megabytes on the artifact disk."
-                    },
-                    "result_artifact_id": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
-                    },
-                    "started_at": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
-                    },
-                    "completed_at": {
-                        "type": [
-                            "string",
-                            "null"
-                        ]
-                    }
-                },
-                "required": [
-                    "id",
-                    "phase",
-                    "sequence",
-                    "type",
-                    "name",
-                    "status",
-                    "attempts",
-                    "max_attempts",
-                    "resumptions",
-                    "undone",
-                    "undoes_sequence",
-                    "unit_id",
-                    "expires_at",
-                    "error",
-                    "has_result",
-                    "result_artifact_id",
-                    "started_at",
-                    "completed_at"
-                ],
-                "title": "RunStepResource"
             },
             "RunTrigger": {
                 "type": "string",

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Database\Eloquent\Model;
 use RefactorCircus\Impex\Support\Tables;
 use RefactorCircus\Keystone\Testing\Arch;
+use Symfony\Component\Finder\Finder;
 
 const IMPEX_DOMAINS = __DIR__.'/../src/Domains';
 
@@ -25,6 +26,55 @@ arch('the package source declares strict types')
 arch('nothing uses Atrium')
     ->expect('RefactorCircus\Impex')
     ->not->toUse('RefactorCircus\Atrium');
+
+// Cortex 3 picks Impex up on its own: nothing in Impex names a Cortex class.
+arch('nothing uses Cortex')
+    ->expect('RefactorCircus\Impex')
+    ->not->toUse('RefactorCircus\Cortex');
+
+// What Keystone 3 removed or moved to Keen and Cortex stays out of the code
+// and docs. This file names them to look for them, and DocsTest checks that
+// UPGRADE.md names them.
+arch('nothing names what Keystone 3 removed')
+    ->expect(function (): array {
+        $root = dirname(__DIR__);
+        $skipped = [$root.'/tests/ArchTest.php', $root.'/tests/Feature/DocsTest.php'];
+        $needles = [
+            'Keystone\Audit',
+            'Keystone\Cortex',
+            'Keystone\Contracts\UnauditedActionEvent',
+            'ListHistoryTool',
+            'ListImpexHistoryTool',
+            'withoutHistory',
+            'loadHistoryRoutes',
+            'registerCortex',
+            'CortexIntegration',
+            '->audits(',
+        ];
+
+        $files = [$root.'/README.md', $root.'/AGENTS.md', $root.'/CLAUDE.md'];
+
+        $folders = array_map(fn (string $folder): string => $root.'/'.$folder, ['src', 'config', 'tests', 'workbench', 'resources', 'docs']);
+
+        foreach (Finder::create()->files()->in($folders)->exclude(['agent/specs', 'storage', 'node_modules']) as $file) {
+            $files[] = $file->getPathname();
+        }
+
+        $offenders = [];
+
+        foreach (array_diff($files, $skipped) as $file) {
+            $contents = (string) file_get_contents($file);
+
+            foreach ($needles as $needle) {
+                if (str_contains($contents, $needle)) {
+                    $offenders[] = substr($file, strlen($root) + 1).': '.$needle;
+                }
+            }
+        }
+
+        return $offenders;
+    })
+    ->toBeEmpty();
 
 arch('actions are final classes')
     ->expect(Arch::domainNamespaces('RefactorCircus\Impex', IMPEX_DOMAINS, 'Actions'))

@@ -23,7 +23,7 @@ use RefactorCircus\Impex\Domains\Run\Models\RunModel;
 use RefactorCircus\Impex\Impex;
 use RefactorCircus\Impex\Tests\Fixtures\Calls;
 use RefactorCircus\Impex\Tests\Fixtures\PayloadFlow;
-use RefactorCircus\Keystone\Audit\Contracts\Auditable;
+use RefactorCircus\Keen\Audit\Contracts\Auditable;
 use RefactorCircus\Keystone\Testing\FakePermissions;
 use Workbench\App\Models\User;
 

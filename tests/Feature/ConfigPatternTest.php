@@ -69,6 +69,31 @@ it('ships the JSON API, web MCP and authorization on, behind Passport, and keeps
         ->and($config['authorization']['enabled'])->toBeTrue();
 });
 
+it('keeps the audit and cortex sections Keen and Cortex read, with their defaults', function (): void {
+    /** @var array{audit: array<string, mixed>, cortex: array<string, mixed>, routes: array{middleware: list<string>}} $config */
+    $config = impexConfigUnder('production');
+
+    expect($config['audit'])->toBe(['enabled' => true])
+        ->and($config['cortex'])->toBe(['enabled' => true, 'server' => 'impex', 'tools' => null])
+        ->and($config['routes']['middleware'])->toBe(['api', 'auth:api']);
+});
+
+it('reads the audit and cortex switches from their env names', function (): void {
+    $source = (string) file_get_contents(impexConfigPath());
+
+    expect($source)->toContain("env('IMPEX_AUDIT_ENABLED', true)")
+        ->and($source)->toContain("env('IMPEX_CORTEX_ENABLED', true)");
+});
+
+it('says in its banners that Keen serves the history and Cortex picks Impex up on its own', function (): void {
+    $source = (string) file_get_contents(impexConfigPath());
+
+    expect($source)->toContain('Keen records')
+        ->and($source)->toContain('GET /impex/history')
+        ->and($source)->toContain('list-impex-history-tool')
+        ->and($source)->toContain('Cortex offers Impex to its agents on its own');
+});
+
 it('registers the JSON API and the web MCP server by default, and no local MCP server outside local development', function (): void {
     $mcp = app(Registrar::class);
 

@@ -46,7 +46,6 @@ use RefactorCircus\Impex\Domains\Subscription\Mcp\Tools\ShowSubscriptionTool;
 use RefactorCircus\Impex\Domains\Subscription\Mcp\Tools\UpdateSubscriberTool;
 use RefactorCircus\Impex\Domains\Subscription\Mcp\Tools\UpdateSubscriptionSubjectsTool;
 use RefactorCircus\Impex\Domains\Subscription\Mcp\Tools\UpdateSubscriptionTool;
-use RefactorCircus\Impex\Mcp\Tools\ListImpexHistoryTool;
 use RefactorCircus\Keystone\Mcp\Server;
 
 #[Name('Impex')]
@@ -70,8 +69,9 @@ use RefactorCircus\Keystone\Mcp\Server;
 final class ImpexServer extends Server
 {
     /**
-     * Every tool the server offers, behind ToolSearch. Also registered with
-     * Cortex when it is installed.
+     * Every tool Impex declares, behind ToolSearch. Cortex offers them to its
+     * agents when it is installed; Keen adds the history tool
+     * (`list-impex-history-tool`) beside them while Impex audits.
      *
      * @var array<int, class-string<Tool>>
      */
@@ -126,9 +126,6 @@ final class ImpexServer extends Server
         UpdateSubscriptionSubjectsTool::class,
         ListSubscriptionEventsTool::class,
         ListDeliveriesTool::class,
-
-        // History
-        ListImpexHistoryTool::class,
     ];
 
     /**

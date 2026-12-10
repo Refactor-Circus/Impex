@@ -3,27 +3,199 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Laravel\Mcp\Request;
+use Laravel\Mcp\Server\Tool;
+use Laravel\Mcp\Server\Tools\SearchTools;
 use Laravel\Mcp\Server\Transport\FakeTransporter;
+use RefactorCircus\Impex\Domains\Channel\Models\ChannelModel;
+use RefactorCircus\Impex\ImpexServiceProvider;
 use RefactorCircus\Impex\Mcp\ImpexServer;
-use RefactorCircus\Impex\Mcp\Tools\ListImpexHistoryTool;
-use RefactorCircus\Keystone\Packages\PackageRegistry;
+use RefactorCircus\Keen\Facades\Keen;
+use RefactorCircus\Keystone\Testing\FakePermissions;
+use Workbench\App\Models\User;
 
-it('serves the history route inside the JSON API group', function (): void {
+/*
+ * Impex's history is Keen's: Keen serves `GET /impex/history`
+ * (`impex.history.index`) in Impex's route group and adds
+ * `list-impex-history-tool` to ImpexServer's tool search catalog while Impex
+ * audits. Impex declares neither; it only decides who may read it, with the
+ * rule its provider hands to `Keen::authorizeHistory()`.
+ */
+
+function historyUser(string $email): User
+{
+    return User::forceCreate(['name' => 'Reader', 'email' => $email, 'password' => 'x']);
+}
+
+/**
+ * The tool names in ImpexServer's tool search catalog, browsed with an empty
+ * query.
+ *
+ * @return list<string>
+ */
+function impexCatalogToolNames(): array
+{
+    $search = (new ImpexServer(new FakeTransporter))->createContext()->tools()
+        ->first(fn (Tool $tool): bool => $tool instanceof SearchTools);
+
+    if (! $search instanceof SearchTools) {
+        throw new RuntimeException('ImpexServer offers no search_tools entry point.');
+    }
+
+    /** @var array{tools: list<array{name: string}>} $found */
+    $found = json_decode((string) $search->handle(new Request(['query' => '', 'limit' => 50]))->content(), true, 512, JSON_THROW_ON_ERROR);
+
+    return array_column($found['tools'], 'name');
+}
+
+// ------------------------------------------------------------- the rule
+
+describe('the history rule Impex registers with Keen', function (): void {
+    beforeEach(function (): void {
+        config()->set('impex.authorization.enabled', true);
+        $this->permissions = FakePermissions::install();
+    });
+
+    it('is registered from the provider\'s boot, not the package definition', function (): void {
+        $source = (string) file_get_contents((string) (new ReflectionClass(ImpexServiceProvider::class))->getFileName());
+
+        expect(Keen::decidesHistory('impex'))->toBeTrue()
+            ->and($source)->toContain("Keen::authorizeHistory('impex'")
+            ->and($source)->not->toMatch('/->\s*authorizeHistory\s*\(/');
+    });
+
+    it('lets a user with impex.audit.view read the whole history', function (): void {
+        $user = historyUser('auditor@example.test');
+        $this->permissions->grant($user, 'impex.audit.view');
+
+        expect(Keen::allowsHistory('impex', $user, null))->toBeTrue();
+    });
+
+    it('refuses the whole history to a user without impex.audit.view', function (): void {
+        $user = historyUser('reader@example.test');
+        $this->permissions->grant($user, 'impex.channels.view');
+
+        expect(Keen::allowsHistory('impex', $user, null))->toBeFalse();
+    });
+
+    it('refuses a guest', function (): void {
+        $channel = ChannelModel::factory()->create();
+
+        expect(Keen::allowsHistory('impex', null, null))->toBeFalse()
+            ->and(Keen::allowsHistory('impex', null, $channel))->toBeFalse()
+            ->and(Keen::allowsHistory('impex', null, ChannelModel::class))->toBeFalse();
+    });
+
+    it('lets a user read one record\'s history with view on the record', function (): void {
+        $user = historyUser('viewer@example.test');
+        $channel = ChannelModel::factory()->create();
+
+        expect(Keen::allowsHistory('impex', $user, $channel))->toBeFalse();
+
+        $this->permissions->grant($user, 'impex.channels.view');
+
+        expect(Keen::allowsHistory('impex', $user, $channel))->toBeTrue()
+            ->and(Keen::allowsHistory('impex', $user, null))->toBeFalse();
+    });
+
+    it('lets a user read a deleted record\'s history with viewAny on its class', function (): void {
+        $user = historyUser('lister@example.test');
+
+        expect(Keen::allowsHistory('impex', $user, ChannelModel::class))->toBeFalse();
+
+        // `impex.channels.create` grants viewAny on channels but not view on
+        // any one of them.
+        $this->permissions->grant($user, 'impex.channels.create');
+
+        expect(Keen::allowsHistory('impex', $user, ChannelModel::class))->toBeTrue()
+            ->and(Keen::allowsHistory('impex', $user, ChannelModel::factory()->create()))->toBeFalse();
+    });
+});
+
+// -------------------------------------------------------------- the tool
+
+it('declares 37 tools and no history tool of its own', function (): void {
+    $names = array_map(fn (string $tool): string => app($tool)->name(), ImpexServer::TOOLS);
+
+    expect(ImpexServer::TOOLS)->toHaveCount(37)
+        ->and(is_dir(dirname(__DIR__, 2).'/src/Mcp/Tools'))->toBeFalse()
+        ->and(array_filter($names, fn (string $name): bool => str_contains($name, 'history')))->toBe([]);
+});
+
+it('offers Keen\'s list-impex-history-tool while Impex audits, and not once auditing is off', function (): void {
+    expect(impexCatalogToolNames())->toContain('list-impex-history-tool');
+
+    config()->set('impex.audit.enabled', false);
+
+    expect(impexCatalogToolNames())->not->toContain('list-impex-history-tool');
+});
+
+// ------------------------------------------------------------- the route
+
+it('serves impex.history.index at /impex/history behind impex.routes.middleware', function (): void {
+    $middleware = Route::getRoutes()->getByName('impex.history.index')?->gatherMiddleware();
+
     expect(Route::has('impex.history.index'))->toBeTrue()
-        ->and(route('impex.history.index', absolute: false))->toBe('/impex/history');
+        ->and(route('impex.history.index', absolute: false))->toBe('/impex/history')
+        ->and(config('impex.routes.middleware'))->toBe(['api', 'auth:api']);
+
+    foreach (['api', 'auth:api'] as $entry) {
+        expect($middleware)->toContain($entry);
+    }
 });
 
-it('answers 404 for history while no audit log is installed', function (): void {
-    signInToApi();
+describe('the history route with authorization on', function (): void {
+    beforeEach(function (): void {
+        config()->set('queue.default', 'sync');
+        config()->set('impex.outbound.guard', false);
+        config()->set('impex.authorization.enabled', true);
+        $this->permissions = FakePermissions::install();
+    });
 
-    $this->getJson('/impex/history')
-        ->assertNotFound()
-        ->assertJsonPath('message', 'No audit log is installed. Install refactor-circus/keen to record history.');
-});
+    it('answers a user with impex.audit.view the entry for a channel created through the API', function (): void {
+        $user = historyUser('auditor@example.test');
+        $this->permissions->grant($user, 'impex.channels.create')->grant($user, 'impex.audit.view');
 
-it('declares the history tool, but offers it only while Impex audits', function (): void {
-    expect(ImpexServer::TOOLS)->toContain(ListImpexHistoryTool::class)
-        ->and(app(ListImpexHistoryTool::class)->name())->toBe('list-impex-history-tool')
-        ->and(app(PackageRegistry::class)->get('impex')->audits())->toBeFalse()
-        ->and((new ImpexServer(new FakeTransporter))->createContext()->tools()->contains(fn (mixed $tool): bool => $tool instanceof ListImpexHistoryTool))->toBeFalse();
+        $this->actingAs($user, 'api')->postJson('/impex/channels', [
+            'name' => 'audited-hook',
+            'direction' => 'outbound',
+            'transport' => 'http',
+            'options' => ['url' => 'https://audited.test/hooks'],
+        ])->assertCreated();
+
+        $channel = ChannelModel::query()->where('name', 'audited-hook')->firstOrFail();
+
+        /** @var list<array{source: string, action: string, subject: array{type: string, id: string}|null}> $entries */
+        $entries = $this->actingAs($user, 'api')->getJson('/impex/history')
+            ->assertOk()
+            ->json('data');
+
+        $created = array_values(array_filter($entries, fn (array $entry): bool => $entry['action'] === 'channel.created'));
+
+        expect(array_unique(array_column($entries, 'source')))->toBe(['impex'])
+            ->and($created)->toHaveCount(1)
+            ->and($created[0]['subject']['type'] ?? null)->toBe($channel->getMorphClass())
+            ->and($created[0]['subject']['id'] ?? null)->toBe((string) $channel->getKey());
+    });
+
+    it('answers 403 to a user without impex.audit.view', function (): void {
+        $this->actingAs(historyUser('reader@example.test'), 'api')
+            ->getJson('/impex/history')
+            ->assertForbidden();
+    });
+
+    it('answers 401 to a guest', function (): void {
+        $this->getJson('/impex/history')->assertUnauthorized();
+    });
+
+    it('answers 404 while impex.audit.enabled is off', function (): void {
+        $user = historyUser('auditor@example.test');
+        $this->permissions->grant($user, 'impex.audit.view');
+
+        config()->set('impex.audit.enabled', false);
+
+        $this->actingAs($user, 'api')->getJson('/impex/history')
+            ->assertNotFound()
+            ->assertJsonPath('message', 'Auditing is turned off for this package.');
+    });
 });

@@ -7,6 +7,9 @@ providers:
 migrations:
   - database/migrations
   - workbench/database/migrations
+  # refactor-circus/keen (required, auto-discovered) records Impex's changes
+  # in its audit tables, which live here.
+  - vendor/refactor-circus/keen/database/migrations
   # refactor-circus/cortex (dev dependency, auto-discovered) keeps its
   # registry in tables that live here.
   - vendor/refactor-circus/cortex/database/migrations
