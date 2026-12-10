@@ -43,3 +43,11 @@
 - `docs/13-configuration.md`'s `mcp` section still says both transports ship disabled, which was already wrong before this spec (web is on, local on in `local`); left as is, outside this spec's scope.
 
 **Deviations.** None.
+
+## Group 2 (retry)
+
+**Files.** No doc or test change; only this file. The group 2 work committed in ec56b5e was clean in the worktree and is kept as is; 2.1 to 2.4 were already ticked.
+
+**Tests.** Re-checked against the criteria: CHANGELOG `[Unreleased]` says "To be released as v3.0.0" with `### Breaking` and `### Changed` covering every point of criterion 10; UPGRADE.md's "Upgrading to 3.0 from 2.x" covers the lockstep upgrade, Keen's migrations, `ListImpexHistoryTool`, the kept `impex.history.index` and `list-impex-history-tool`, and `impex.cortex.enabled=false`; README, AGENTS.md, CLAUDE.md (a symlink to AGENTS.md), the three docs pages and the Boost skill say "Keen serves" and (all but 09-api) "Cortex offers Impex to its agents on its own"; README says Impex requires `refactor-circus/keen`. The criterion 6 scan, run with grep over `src`, `config`, `tests`, `workbench`, `resources`, `docs` (without `agent/specs`), README.md, AGENTS.md and CLAUDE.md, matches only `tests/ArchTest.php` and `tests/Feature/DocsTest.php`, which the scan skips. `vendor/bin/pest tests/Feature/DocsTest.php`: 42 passed (270 assertions). `vendor/bin/pint --test tests/Feature/DocsTest.php`: passed. `composer test` and the full `vendor/bin/pest` were not run here, per the job prompt; the gate runs them.
+
+**Deviations.** None.
