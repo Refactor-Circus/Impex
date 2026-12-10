@@ -651,7 +651,7 @@ dashboard aggregates, declared as exceptions to the parity rule, and agents use
 
 Cortex offers Impex to its agents on its own: when [`refactor-circus/cortex`](https://github.com/Refactor-Circus/cortex) 3 is installed, it reads Impex's MCP server and tools from the suite's package registry. Impex does not depend on Cortex, and nothing needs registering in your app; `impex.cortex.*` controls what Cortex offers.
 
-- **Agents can run workflows.** Every Impex MCP tool joins Cortex's tool registry under its own name (`list-runs-tool`, `run-flow-tool`, `signal-run-tool`, ...), so an agent can start, inspect and control runs. They are tagged with the server name (`impex`), so they filter together in the Cortex dashboard.
+- **Agents can run workflows.** Every Impex MCP tool joins Cortex's tool registry as `impex__{tool}` (`impex__list-runs-tool`, `impex__run-flow-tool`, `impex__signal-run-tool`, ...), so an agent can start, inspect and control runs. Use that name wherever Cortex asks for a tool (an agent's tool list, `GET /cortex/tools`); the Impex MCP server, `impex.cortex.tools` and published description overrides keep the bare names. They are tagged with the server name (`impex`), so they filter together in the Cortex dashboard.
 - **Instructions and descriptions can change without a deploy.** The server is registered with Cortex as `impex`, so its instructions get Cortex's versioned, publishable overrides, and so does each tool's description. Published overrides are served both to MCP clients (for example at `/mcp/impex`) and to agents.
 
 ```php
@@ -659,7 +659,7 @@ Cortex offers Impex to its agents on its own: when [`refactor-circus/cortex`](ht
 'cortex' => [
     'enabled' => filter_var(env('IMPEX_CORTEX_ENABLED', true), FILTER_VALIDATE_BOOLEAN), // false keeps Impex out of Cortex
     'server' => 'impex',    // the MCP server whose tools are offered
-    'tools' => null,        // null for every tool, or a list of names
+    'tools' => null,        // null for every tool, or a list of bare names ('list-runs-tool')
 ],
 ```
 
@@ -667,7 +667,7 @@ About how it works:
 
 - **Cortex 3 does the work:** Impex names no Cortex class and Cortex is only a development dependency of Impex (for its own tests). Without Cortex, these keys do nothing.
 - **Your config wins:** a server or tool name you registered with Cortex yourself, for example in your own `config/cortex.php`, keeps its registration.
-- **Tool list from the server:** the tools come from `ImpexServer::TOOLS`, which is also the catalog the server serves, so a tool added to Impex reaches Cortex without any change in your app. Keen's `list-impex-history-tool` is offered beside them while Impex audits.
+- **Tool list from the server:** the tools come from `ImpexServer::TOOLS`, which is also the catalog the server serves, so a tool added to Impex reaches Cortex without any change in your app. Keen's history tool is offered beside them, as `impex__list-impex-history-tool`, while Impex audits.
 
 ## UI: Atrium 2.1 (optional)
 

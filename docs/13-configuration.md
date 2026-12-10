@@ -248,7 +248,7 @@ Both ship disabled.
 |---|---|---|
 | `enabled` | `true` (`IMPEX_CORTEX_ENABLED`) | Offer Impex to Cortex. `false` keeps Impex out of Cortex. |
 | `server` | `'impex'` | The MCP server whose tools are offered. |
-| `tools` | `null` | `null` for every tool, or a list of tool names such as `['list-runs-tool', 'show-run-tool']`. |
+| `tools` | `null` | `null` for every tool, or a list of bare tool names such as `['list-runs-tool', 'show-run-tool']`. Cortex offers them to agents as `impex__list-runs-tool`, `impex__show-run-tool`. |
 
 Cortex offers Impex to its agents on its own: when `refactor-circus/cortex` 3
 is installed, it reads these keys and needs no setup in Impex or your app.

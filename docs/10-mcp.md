@@ -90,6 +90,8 @@ The catalog is `ImpexServer::TOOLS`, the 37 tools Impex declares, plus
 Keen's history tool. Cortex offers Impex to its agents on its own: when
 [Cortex](../README.md#cortex) 3 is installed, it reads the same catalog, with
 no setup in Impex or your app, unless `impex.cortex.enabled` is `false`.
+Agents see each tool as `impex__{tool}` (`impex__list-runs-tool`); this
+server keeps serving the bare names.
 
 ## Structured answers
 

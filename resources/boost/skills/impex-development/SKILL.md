@@ -246,7 +246,8 @@ off, the route answers 404 and the tool is not offered. The whole history
 needs `impex.audit.view`. The history tool is Keen's, not one of
 `ImpexServer::TOOLS`. Cortex offers Impex to its agents on its own when
 `refactor-circus/cortex` 3 is installed, with no setup; set
-`impex.cortex.enabled` to false to keep Impex out of it.
+`impex.cortex.enabled` to false to keep Impex out of it. Cortex agents call
+the tools as `impex__{tool}` (`impex__list-runs-tool`).
 
 Impex's own Actions (channels, subscriptions, runs, signals, the ledger) take a
 `final readonly` Data object, never an array — `new CreateSubscriberData(name:

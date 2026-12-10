@@ -17,3 +17,9 @@
 - Rationale: user asked for the root fix: a magic count breaks on every tool change; the history tool is still served, by Keen through McpHooks, so only the declared `TOOLS` shrink.
 - Date: 2026-12-09
 - Raised by: build (group 1)
+
+## D-004: Cortex 3 now namespaces pulled package tools as `{key}__{tool}` (Cortex D-014); what changes here?
+- Choice: Cortex tests and docs use the namespaced names; the package's own tool names are unchanged.
+- Rationale: user chose namespacing in Cortex to end 8 cross-package name collisions
+- Date: 2026-12-09
+- Raised by: Cortex rework (D-014)

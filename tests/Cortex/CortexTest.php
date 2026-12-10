@@ -18,6 +18,8 @@ use RefactorCircus\Impex\Mcp\ImpexServer;
 /*
  * Cortex 3 picks Impex up on its own from Keystone's package registry: Impex
  * calls nothing of Cortex's, and `impex.cortex.*` decides what is offered.
+ * Agents see each tool as `impex__{tool}` (Cortex D-014); `impex.cortex.tools`
+ * and published description overrides keep the bare names.
  */
 
 it('registers the MCP server with Cortex, with its declared instructions', function (): void {
@@ -28,14 +30,14 @@ it('registers the MCP server with Cortex, with its declared instructions', funct
         ->and($servers->defaultInstructions('impex'))->toStartWith('Track and control Impex workflows');
 });
 
-it('offers every Impex tool to Cortex agents under its own name, tagged impex', function (): void {
+it('offers every Impex tool to Cortex agents as impex__{tool}, tagged impex', function (): void {
     $tools = app(ToolRegistry::class);
 
-    $names = array_map(fn (string $class): string => app($class)->name(), ImpexServer::TOOLS);
+    $names = array_map(fn (string $class): string => 'impex__'.app($class)->name(), ImpexServer::TOOLS);
 
     expect(ImpexServer::TOOLS)->toHaveCount(37)
         ->and(array_diff($names, $tools->names()))->toBe([])
-        ->and($tools->get('list-runs-tool'))->toBeInstanceOf(AgentTool::class);
+        ->and($tools->get('impex__list-runs-tool'))->toBeInstanceOf(AgentTool::class);
 
     foreach ($names as $name) {
         expect($tools->tagsFor($name))->toContain('impex');
@@ -43,7 +45,7 @@ it('offers every Impex tool to Cortex agents under its own name, tagged impex', 
 });
 
 it('offers Keen\'s history tool for Impex while Impex audits', function (): void {
-    expect(app(ToolRegistry::class)->names())->toContain('list-impex-history-tool');
+    expect(app(ToolRegistry::class)->names())->toContain('impex__list-impex-history-tool');
 });
 
 it('offers only the tools listed in config', function (): void {
@@ -52,9 +54,9 @@ it('offers only the tools listed in config', function (): void {
 
     $tools = app(ToolRegistry::class);
 
-    expect($tools->has('list-runs-tool'))->toBeTrue()
-        ->and($tools->has('show-run-tool'))->toBeTrue()
-        ->and($tools->has('run-flow-tool'))->toBeFalse();
+    expect($tools->has('impex__list-runs-tool'))->toBeTrue()
+        ->and($tools->has('impex__show-run-tool'))->toBeTrue()
+        ->and($tools->has('impex__run-flow-tool'))->toBeFalse();
 });
 
 it('serves the instructions published in Cortex', function (): void {
@@ -67,13 +69,13 @@ it('serves tool descriptions published in Cortex, to MCP clients and agents alik
     app(CreateToolDescriptionVersionAction::class)->execute('list-runs-tool', new CreateToolDescriptionVersionData(content: 'List the runs of our nightly syncs.', publish: true));
 
     expect(app(ListRunsTool::class)->description())->toBe('List the runs of our nightly syncs.')
-        ->and(app(ToolRegistry::class)->get('list-runs-tool')->description())->toBe('List the runs of our nightly syncs.');
+        ->and(app(ToolRegistry::class)->get('impex__list-runs-tool')->description())->toBe('List the runs of our nightly syncs.');
 });
 
 it('lets an agent call an Impex tool with its arguments', function (): void {
     // The tool takes its own request class; without the arguments it would
     // fail validation on `run` rather than look the run up.
-    $result = (string) app(ToolRegistry::class)->get('show-run-tool')->handle(new Request(['run' => '01JAAAAAAAAAAAAAAAAAAAAAAA']));
+    $result = (string) app(ToolRegistry::class)->get('impex__show-run-tool')->handle(new Request(['run' => '01JAAAAAAAAAAAAAAAAAAAAAAA']));
 
     expect($result)->toContain('Not found.');
 });
@@ -91,14 +93,14 @@ it('stays out of Cortex when turned off', function (): void {
     app()->forgetInstance(McpServerRegistry::class);
 
     $tools = app(ToolRegistry::class)->names();
-    $names = array_map(fn (string $class): string => app($class)->name(), ImpexServer::TOOLS);
+    $names = array_map(fn (string $class): string => 'impex__'.app($class)->name(), ImpexServer::TOOLS);
 
     expect($integration->active())->toBeFalse()
         ->and($integration->tools())->toBe([])
         ->and($integration->instructions())->toBeNull()
         ->and($integration->description('list-runs-tool'))->toBeNull()
         ->and(array_intersect($names, $tools))->toBe([])
-        ->and($tools)->not->toContain('list-impex-history-tool')
+        ->and($tools)->not->toContain('impex__list-impex-history-tool')
         ->and(app(McpServerRegistry::class)->has('impex'))->toBeFalse()
         ->and((new ImpexServer(new FakeTransporter))->createContext()->instructions)->toStartWith('Track and control Impex workflows')
         ->and(app(ListRunsTool::class)->description())->not->toBe('List the runs of our nightly syncs.');
