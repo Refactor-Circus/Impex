@@ -11,3 +11,11 @@
 **Left.**
 - 1.7: `tests/Feature/Mcp/OutputSchemaTest.php` also needs its count lowered from 37 to 36 (the deleted history tool answered with structured content). The edit is in the worktree, but the file is not in group 1's (or group 2's) file list, so it is left uncommitted and criterion 12 fails until it is added to the group's files.
 - 1.8: pest, lint and analyse not run here; the gate runs them.
+
+## Group 1
+
+**Files.** No code change in this round; only `tasks.md` (1.7 and 1.8 ticked) and this file. The OutputSchemaTest fix left open above was committed separately (7484a3b) after D-003 added the file to group 1: the fixed count of 37 is now `->not->toBeEmpty()`.
+
+**Tests.** 1.7: `git diff --stat main -- tests` (and against `origin/main`) lists ten files: ArchTest, Cortex/CortexTest, CortexTestCase, Feature/ComposerTest, Feature/ConfigPatternTest, Feature/HistoryTest, Feature/Mcp/OutputSchemaTest, Feature/MessageReplayTest, Feature/NoHistoryUiTest and TestCase. Each is in group 1's file list, so criterion 12 holds for tests. Outside tests, `config/impex.php` changes only its Auditing and Cortex banners (keys, env names and defaults unchanged), no `publishes()` call changed, and the history route and tool keep their names now that Keen serves them (HistoryTest asserts both). 1.8: not run here, per the job prompt; the gate runs pest, lint and analyse.
+
+**Deviations.** None.

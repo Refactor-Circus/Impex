@@ -13,8 +13,8 @@ criteria: 1, 2, 3, 4, 5, 6, 7, 8, 9, 12
 - [x] 1.4 `config/impex.php`: reword the Auditing and Cortex banners (criterion 8); keys, env names and defaults unchanged.
 - [x] 1.5 `tests/TestCase.php`: add `KeenServiceProvider` and Keen's migrations; `CortexTestCase` as Design says. `testbench.yaml`: add Keen's migrations. `NoHistoryUiTest` comment. If a query-count case in `PerformanceTest` grows, set `impex.audit.enabled` false for that case (never raise the count); if a `McpTest` case compares the full tool list, compare against `ImpexServer::TOOLS`.
 - [x] 1.6 `composer client:generate`; commit `openapi.json` and `client/`. Run `pnpm -C atrium install && pnpm -C atrium build`; commit `dist/atrium/` only if it changed (criterion 9).
-- [ ] 1.7 Check criterion 12: `git diff --stat main -- tests` lists only files named in this group or Group 2.
-- [ ] 1.8 Run vendor/bin/pest, composer lint:check and composer analyse; all green.
+- [x] 1.7 Check criterion 12: `git diff --stat main -- tests` lists only files named in this group or Group 2.
+- [x] 1.8 Run vendor/bin/pest, composer lint:check and composer analyse; all green.
 
 ## Group 2: Docs, upgrade guide and release gate
 depends on: 1
