@@ -22,7 +22,7 @@ jobs:
       fail-fast: false
       matrix:
         # Must stay in step with composer.json: php ^8.5 and
-        # laravel/framework ^13.35. A lane outside those constraints cannot
+        # laravel/framework ^13.46. A lane outside those constraints cannot
         # resolve — laravel/framework replaces illuminate/support, so a 12.x
         # framework can never satisfy a ^13 requirement.
         os: [ubuntu-latest, windows-latest]
