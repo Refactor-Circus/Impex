@@ -258,13 +258,13 @@ it('needs impex.audit.view for the whole history, and view on a record for its o
     $run->owners()->create(['owner_type' => $this->owner->getMorphClass(), 'owner_id' => (string) $this->owner->getKey(), 'role' => 'user']);
     $query = '?subject_type='.$run->getMorphClass().'&subject_id='.$run->id;
 
-    // Past authorization, the route answers that no audit log is installed.
+    // Past authorization, Keen serves the history.
     $this->actingAs($this->user)->getJson('/impex/history')->assertForbidden();
     $this->actingAs($this->owner)->getJson('/impex/history')->assertForbidden();
-    $this->actingAs($this->owner)->getJson('/impex/history'.$query)->assertNotFound();
+    $this->actingAs($this->owner)->getJson('/impex/history'.$query)->assertOk();
     $this->actingAs($this->user)->getJson('/impex/history'.$query)->assertForbidden();
 
     grantUser('impex.audit.view');
 
-    $this->actingAs($this->user)->getJson('/impex/history')->assertNotFound();
+    $this->actingAs($this->user)->getJson('/impex/history')->assertOk();
 });

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Laravel\Mcp\Facades\Mcp;
 use Laravel\Mcp\Server\Registrar;
 use Laravel\Passport\Http\Middleware\CheckToken;
 use RefactorCircus\Impex\ImpexServiceProvider;
@@ -95,13 +96,24 @@ it('says in its banners that Keen serves the history and Cortex picks Impex up o
 });
 
 it('registers the JSON API and the web MCP server by default, and no local MCP server outside local development', function (): void {
-    $mcp = app(Registrar::class);
-
     expect(Route::has('impex.runs.index'))->toBeTrue()
         ->and(Route::has('impex.subscriber.subscriptions.index'))->toBeTrue()
-        ->and($mcp->getWebServer('mcp/impex'))->not->toBeNull()
-        ->and($mcp->getLocalServer('impex'))->toBeNull()
+        ->and(app(Registrar::class)->getWebServer('mcp/impex'))->not->toBeNull()
         ->and(app('router')->getRoutes()->match(Request::create('/mcp/impex', 'POST'))->gatherMiddleware())->toContain('auth:api');
+
+    // The shipped config as production reads it, whatever APP_ENV this test
+    // process booted with (the workbench's .env says `local`).
+    /** @var array{mcp: array{local: array{enabled: bool}}} $config */
+    $config = impexConfigUnder('production');
+
+    config()->set('impex.mcp.local', $config['mcp']['local']);
+    Mcp::swap($mcp = new Registrar);
+
+    (fn () => $this->registerMcpServer())->call(new ImpexServiceProvider(app()));
+
+    expect($config['mcp']['local']['enabled'])->toBeFalse()
+        ->and($mcp->getWebServer('mcp/impex'))->not->toBeNull()
+        ->and($mcp->getLocalServer('impex'))->toBeNull();
 });
 
 it('registers the local MCP server when APP_ENV is local', function (): void {
