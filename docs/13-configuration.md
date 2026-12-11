@@ -107,6 +107,8 @@ exception naming it.
 | Key | Default | Meaning |
 |---|---|---|
 | `enabled` | `true` | Whether the package registers `impex:tick` on the schedule. |
+| `background` | `false` (`IMPEX_TICK_IN_BACKGROUND`) | Run the scheduled tick in the background. Leave it off on a serverless scheduler (Vapor): the invocation is frozen once `schedule:run` returns, which stalls a backgrounded tick with its lock held. |
+| `overlap_minutes` | `5` (`IMPEX_TICK_OVERLAP_MINUTES`) | How long the tick's overlap lock lives. A killed tick never releases it, so every tick is skipped until it expires. |
 | `max_queue_delay` | `900` | Below this, a native queue delay is used instead of a timer row. |
 | `claim_seconds` | `300` | How long a sweep's claim is held before the timer becomes claimable again. |
 | `batch` | `250` | Timers fired per sweep. |

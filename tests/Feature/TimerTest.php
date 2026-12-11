@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Illuminate\Console\Scheduling\Event;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Carbon;
 use RefactorCircus\Impex\Domains\Flow\Models\FlowOverrideModel;
 use RefactorCircus\Impex\Domains\Run\Enums\RunStatus;
@@ -110,4 +112,38 @@ it('prefers a database schedule override over the configured one', function (): 
     FlowOverrideModel::query()->create(['slug' => 'linear', 'schedule' => '*/5 * * * *']);
 
     expect(app(Impex::class)->flows()->schedule('linear'))->toBe('*/5 * * * *');
+});
+
+/**
+ * The impex:tick entry on a freshly resolved schedule, so the config set in
+ * the test is the one the provider reads.
+ */
+function tickScheduleEvent(): Event
+{
+    app()->forgetInstance(Schedule::class);
+
+    $event = collect(app(Schedule::class)->events())
+        ->first(fn (Event $event): bool => str_contains((string) $event->command, 'impex:tick'));
+
+    expect($event)->not->toBeNull();
+
+    return $event;
+}
+
+it('schedules the tick in the foreground with a short overlap lock', function (): void {
+    $event = tickScheduleEvent();
+
+    expect($event->runInBackground)->toBeFalse()
+        ->and($event->withoutOverlapping)->toBeTrue()
+        ->and($event->expiresAt)->toBe(5);
+});
+
+it('schedules the tick in the background and with the overlap lock configured', function (): void {
+    config()->set('impex.timers.background', true);
+    config()->set('impex.timers.overlap_minutes', 15);
+
+    $event = tickScheduleEvent();
+
+    expect($event->runInBackground)->toBeTrue()
+        ->and($event->expiresAt)->toBe(15);
 });
