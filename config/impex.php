@@ -205,10 +205,19 @@ return [
     | claimable again after it, rather than stranding forever. Set `enabled`
     | to false only if you schedule `impex:tick` yourself.
     |
+    | The tick runs in the foreground unless `background` is true. On a
+    | serverless scheduler (Vapor, Lambda) the platform freezes the invocation
+    | once `schedule:run` returns, so a backgrounded tick stalls mid-sweep with
+    | its overlap lock held. `overlap_minutes` is how long that lock lives: a
+    | tick that is killed never releases it, and every tick until it expires is
+    | skipped (Laravel's default is 24 hours), so it stays short.
+    |
     */
 
     'timers' => [
         'enabled' => true,
+        'background' => filter_var(env('IMPEX_TICK_IN_BACKGROUND', false), FILTER_VALIDATE_BOOLEAN),
+        'overlap_minutes' => (int) env('IMPEX_TICK_OVERLAP_MINUTES', 5),
         'max_queue_delay' => 900,
         'claim_seconds' => 300,
         'batch' => 250,

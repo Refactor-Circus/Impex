@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- The scheduled `impex:tick` now runs in the foreground with a five-minute overlap lock, instead of in the background with Laravel's 24-hour default. On a serverless scheduler (Vapor) a backgrounded tick stalled once the invocation was frozen, with its lock held, and a killed tick's lock skipped every sweep for a day, so lapsed leases and due timers waited (timers fired about 50 minutes late in production). Both are configurable: `impex.timers.background` (`IMPEX_TICK_IN_BACKGROUND`) and `impex.timers.overlap_minutes` (`IMPEX_TICK_OVERLAP_MINUTES`).
 - Composer no longer ignores `PKSA-4hy6-m98j-dz9f`, `PKSA-8qx3-n5y5-vvnd`, `PKSA-88pq-9bwm-q4nh`: Packagist has corrected those advisories' version ranges, so the ignore entries are no longer needed.
 
 ## [v3.0.2](https://github.com/Refactor-Circus/Impex/compare/v3.0.1...v3.0.2) - 2026-12-10

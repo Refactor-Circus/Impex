@@ -65,10 +65,15 @@ class RunServiceProvider extends ServiceProvider
                 return;
             }
 
-            $schedule->command(TickCommand::class)
+            $config = $this->app->make('config');
+
+            $tick = $schedule->command(TickCommand::class)
                 ->everyMinute()
-                ->withoutOverlapping()
-                ->runInBackground();
+                ->withoutOverlapping((int) $config->get('impex.timers.overlap_minutes', 5));
+
+            if ($config->get('impex.timers.background', false) === true) {
+                $tick->runInBackground();
+            }
         });
     }
 }

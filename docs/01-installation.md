@@ -20,7 +20,12 @@ Schedule::command('impex:tick')->everyMinute();
 ```
 
 The package registers this itself when `impex.timers.enabled` is not `false`, so
-you only need to add it manually if you have disabled that.
+you only need to add it manually if you have disabled that. It registers it in
+the foreground with a five-minute overlap lock (`impex.timers.background`,
+`impex.timers.overlap_minutes`). If you schedule it yourself, do the same: a
+backgrounded tick on a serverless scheduler stalls once the invocation is
+frozen, and `withoutOverlapping()`'s default 24-hour lock, left behind by a
+killed tick, skips every sweep for a day.
 
 **Without it, a run that sleeps or waits on a signal for longer than the queue's
 delay ceiling never wakes.** `impex:tick` is also the repair pass: it reclaims
