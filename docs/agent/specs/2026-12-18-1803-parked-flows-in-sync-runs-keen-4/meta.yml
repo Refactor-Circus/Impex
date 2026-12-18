@@ -1,6 +1,6 @@
 id: 2026-12-18-1803-parked-flows-in-sync-runs-keen-4
 title: 'Parked flows in sync runs, Keen 4'
-status: in-progress
+status: done
 created: '2026-12-18 18:03'
 standards:
   refactor-circus/standards:
