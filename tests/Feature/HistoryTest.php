@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\Route;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Tool;
@@ -15,11 +16,13 @@ use RefactorCircus\Keystone\Testing\FakePermissions;
 use Workbench\App\Models\User;
 
 /*
- * Impex's history is Keen's: Keen serves `GET /impex/history`
- * (`impex.history.index`) in Impex's route group and adds
- * `list-impex-history-tool` to ImpexServer's tool search catalog while Impex
- * audits. Impex declares neither; it only decides who may read it, with the
- * rule its provider hands to `Keen::authorizeHistory()`.
+ * Impex's history is Keen's, served where Impex opts in (Keen 4): the
+ * provider registers `GET /impex/history` (`impex.history.index`) with
+ * `Keen::historyRoutes('impex')` in Impex's route group while
+ * `impex.keen.history.routes` is on, and ImpexServer adds
+ * `list-impex-history-tool` from `Keen::historyTools('impex')` while
+ * `impex.keen.history.mcp` is on and Impex audits. Impex decides who may read
+ * it, with the rule its provider hands to `Keen::authorizeHistory()`.
  */
 
 function historyUser(string $email): User
@@ -130,6 +133,24 @@ it('offers Keen\'s list-impex-history-tool while Impex audits, and not once audi
     expect(impexCatalogToolNames())->not->toContain('list-impex-history-tool');
 });
 
+it('offers the history tool only while impex.keen.history.mcp is exactly true', function (mixed $flag): void {
+    config()->set('impex.keen.history.mcp', $flag);
+
+    expect(impexCatalogToolNames())->not->toContain('list-impex-history-tool');
+})->with([false, 'true', 1, null]);
+
+it('adds the history tool once however often the context is built', function (): void {
+    $server = new ImpexServer(new FakeTransporter);
+
+    $server->createContext();
+    $search = $server->createContext()->tools()->first(fn (Tool $tool): bool => $tool instanceof SearchTools);
+
+    /** @var array{tools: list<array{name: string}>} $found */
+    $found = json_decode((string) $search->handle(new Request(['query' => 'history', 'limit' => 50]))->content(), true, 512, JSON_THROW_ON_ERROR);
+
+    expect(array_count_values(array_column($found['tools'], 'name'))['list-impex-history-tool'] ?? 0)->toBe(1);
+});
+
 // ------------------------------------------------------------- the route
 
 it('serves impex.history.index at /impex/history behind impex.routes.middleware', function (): void {
@@ -143,6 +164,16 @@ it('serves impex.history.index at /impex/history behind impex.routes.middleware'
         expect($middleware)->toContain($entry);
     }
 });
+
+it('registers the history route itself, and none while impex.keen.history.routes is off', function (bool $flag): void {
+    config()->set('impex.keen.history.routes', $flag);
+    Route::setRoutes(new RouteCollection);
+
+    (fn () => $this->registerHistoryRoutes())->call(new ImpexServiceProvider(app()));
+    Route::getRoutes()->refreshNameLookups();
+
+    expect(Route::has('impex.history.index'))->toBe($flag);
+})->with(['on' => true, 'off' => false]);
 
 describe('the history route with authorization on', function (): void {
     beforeEach(function (): void {

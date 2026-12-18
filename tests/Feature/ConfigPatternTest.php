@@ -71,18 +71,21 @@ it('ships the JSON API, web MCP and authorization on, behind Passport, and keeps
 });
 
 it('keeps the audit and cortex sections Keen and Cortex read, with their defaults', function (): void {
-    /** @var array{audit: array<string, mixed>, cortex: array<string, mixed>, routes: array{middleware: list<string>}} $config */
+    /** @var array{audit: array<string, mixed>, keen: array<string, mixed>, cortex: array<string, mixed>, routes: array{middleware: list<string>}} $config */
     $config = impexConfigUnder('production');
 
     expect($config['audit'])->toBe(['enabled' => true])
+        ->and($config['keen'])->toBe(['history' => ['routes' => true, 'mcp' => true]])
         ->and($config['cortex'])->toBe(['enabled' => true, 'server' => 'impex', 'tools' => null])
         ->and($config['routes']['middleware'])->toBe(['api', 'auth:api']);
 });
 
-it('reads the audit and cortex switches from their env names', function (): void {
+it('reads the audit, history and cortex switches from their env names', function (): void {
     $source = (string) file_get_contents(impexConfigPath());
 
     expect($source)->toContain("env('IMPEX_AUDIT_ENABLED', true)")
+        ->and($source)->toContain("filter_var(env('IMPEX_KEEN_HISTORY_ROUTES', true), FILTER_VALIDATE_BOOLEAN)")
+        ->and($source)->toContain("filter_var(env('IMPEX_KEEN_HISTORY_MCP', true), FILTER_VALIDATE_BOOLEAN)")
         ->and($source)->toContain("env('IMPEX_CORTEX_ENABLED', true)");
 });
 

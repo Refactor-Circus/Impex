@@ -2,12 +2,21 @@
 
 ## [Unreleased](https://github.com/Refactor-Circus/Impex/compare/v3.0.2...HEAD)
 
+To be released as v4.0.0, a major release. See UPGRADE.md.
+
+### Breaking
+
+- Require `refactor-circus/keystone` `^4.0` (and `refactor-circus/cortex` `^4.0` in `require-dev`). `dev-main` is now aliased to `4.0.x-dev`.
+- Require `refactor-circus/keen` `^4.0`. Keen 4 serves a package's history only where the package asks: Impex registers `GET impex/history` with `Keen::historyRoutes('impex')` in its route group and adds `list-impex-history-tool` from `Keen::historyTools('impex')` in `ImpexServer::createContext()`, behind the new `impex.keen.history.routes` / `impex.keen.history.mcp` flags (both `true` by default; `IMPEX_KEEN_HISTORY_ROUTES`, `IMPEX_KEEN_HISTORY_MCP`). Every history read now needs a signed-in user. Cortex 4 reads the server's context, so its agents see the history tool as `impex__list-impex-history-tool` while the flag is on. See UPGRADE.md.
+
 ### Changed
 
 - Require `laravel/mcp` `^1.3`, up from its earlier minimum: past both fixed advisories (the OAuth redirect, fixed in 1.0.1, and the client redirect SSRF, fixed in 1.2.1).
 
 ### Fixed
 
+- `Impex::runSync()` and `Flows::run()` no longer execute the signal or timer step a parked run waits on. The sync driver claimed it as an action, failed it, and the run could then never time out or wake from a sleep. A parked run now comes back `waiting` with its step untouched, and resumes once when the signal arrives or the timer fires. `Engine::executeStep()` executes only action and rollback steps (`StepType::isExecutable()`), so redelivering a parked step is a no-op too.
+- `composer local:update` resolves the sibling checkouts again (the generated `composer.local.json` accepts their `dev-main`), and Ring Master job worktrees regenerate it instead of copying the checkout's, which could predate a repository (`refactor-circus/keen`) and fail to install.
 - The scheduled `impex:tick` now runs in the foreground with a five-minute overlap lock, instead of in the background with Laravel's 24-hour default. On a serverless scheduler (Vapor) a backgrounded tick stalled once the invocation was frozen, with its lock held, and a killed tick's lock skipped every sweep for a day, so lapsed leases and due timers waited (timers fired about 50 minutes late in production). Both are configurable: `impex.timers.background` (`IMPEX_TICK_IN_BACKGROUND`) and `impex.timers.overlap_minutes` (`IMPEX_TICK_OVERLAP_MINUTES`).
 - Composer no longer ignores `PKSA-4hy6-m98j-dz9f`, `PKSA-8qx3-n5y5-vvnd`, `PKSA-88pq-9bwm-q4nh`: Packagist has corrected those advisories' version ranges, so the ignore entries are no longer needed.
 

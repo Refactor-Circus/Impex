@@ -27,7 +27,7 @@ arch('nothing uses Atrium')
     ->expect('RefactorCircus\Impex')
     ->not->toUse('RefactorCircus\Atrium');
 
-// Cortex 3 picks Impex up on its own: nothing in Impex names a Cortex class.
+// Cortex 4 picks Impex up on its own: nothing in Impex names a Cortex class.
 arch('nothing uses Cortex')
     ->expect('RefactorCircus\Impex')
     ->not->toUse('RefactorCircus\Cortex');
