@@ -7,9 +7,9 @@ depends on: none
 files: src/Domains/Run/Enums/StepType.php, src/Domains/Run/Services/Engine.php, src/Impex.php, tests/Feature/SyncRunTest.php, tests/Fixtures/Flows.php
 criteria: 1, 2, 3, 4, 5
 
-- [ ] 1.1 Write failing tests: signal park/resume, timeout, sleep, redelivery of parked steps
-- [ ] 1.2 Add `StepType::isExecutable()`; guard `executeStep()`; filter `driveToCompletion()`
-- [ ] 1.3 Run composer test:unit; all green
+- [x] 1.1 Write failing tests: signal park/resume, timeout, sleep, redelivery of parked steps
+- [x] 1.2 Add `StepType::isExecutable()`; guard `executeStep()`; filter `driveToCompletion()`
+- [x] 1.3 Run composer test:unit; all green
 
 ## Group 2: Keen 4 history, stray requests, install
 depends on: none
