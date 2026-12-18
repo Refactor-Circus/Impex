@@ -13,10 +13,10 @@ criteria: 1, 2, 3, 4, 5
 
 ## Group 2: Keen 4 history, stray requests, install
 depends on: none
-files: composer.json, bin/composer-local.php, ring-master.yml, config/impex.php, src/ImpexServiceProvider.php, src/Mcp/ImpexServer.php, tests/TestCase.php, tests/Feature/HistoryTest.php, tests/Feature/ConfigPatternTest.php, tests/Feature/ComposerTest.php, openapi.json, client/, README.md, UPGRADE.md, CHANGELOG.md
+files: composer.json, bin/composer-local.php, ring-master.yml, config/impex.php, src/ImpexServiceProvider.php, src/Mcp/ImpexServer.php, tests/TestCase.php, tests/Feature/StrayRequestsTest.php, tests/Feature/HistoryTest.php, tests/Feature/ConfigPatternTest.php, tests/Feature/ComposerTest.php, tests/Cortex/CortexTest.php, README.md, UPGRADE.md, CHANGELOG.md, AGENTS.md, docs/09-api.md, docs/10-mcp.md, docs/13-configuration.md, docs/15-testing.md, docs/agent/standards-feedback.md
 criteria: 6, 7, 8, 9, 10, 11, 12
 
-- [ ] 2.1 Write tests: flags and defaults, route on/off, tool on/off/once, stray requests refused, composer constraint
-- [ ] 2.2 Config flags, provider route, server `createContext()`, `^4.0`, `preventStrayRequests()`, composer-local and ring-master.yml
-- [ ] 2.3 Regenerate `openapi.json` and `client/`; docs
-- [ ] 2.4 Run composer test:unit; all green
+- [x] 2.1 Write tests: flags and defaults, route on/off, tool on/off/once, stray requests refused, composer constraint
+- [x] 2.2 Config flags, provider route, server `createContext()`, `^4.0`, `preventStrayRequests()`, composer-local and ring-master.yml
+- [x] 2.3 Check `openapi.json` and `client/` against a fresh export (unchanged, D-8); docs
+- [x] 2.4 Run composer test:unit; all green
