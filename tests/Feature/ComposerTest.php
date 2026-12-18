@@ -118,11 +118,11 @@ it('lists a repository for every private suite package it installs', function ()
     }
 });
 
-it('writes a local manifest whose sibling dev-main links resolve', function (): void {
+it('links sibling checkouts as local git repositories, never copied path repositories', function (): void {
     $source = (string) file_get_contents(dirname(__DIR__, 2).'/bin/composer-local.php');
 
-    expect($source)->toContain("\$manifest->{'minimum-stability'} = 'dev';")
-        ->and($source)->toContain("\$manifest->{'prefer-stable'} = true;");
+    expect($source)->toContain("'repository' => ['type' => 'vcs', 'url' => \$directory]")
+        ->and($source)->not->toContain("'type' => 'path'");
 });
 
 it('sets a job worktree up by regenerating its local manifest, never copying the checkout\'s', function (): void {
