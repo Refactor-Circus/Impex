@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /*
  * Impex requires Keystone 3 and Keen 4 from the suite: Keen records Impex's
- * changes, and serves its history where Impex asks it to. Cortex 3 picks Impex up on its own, so it
+ * changes, and serves its history where Impex asks it to. Cortex 4 picks Impex up on its own, so it
  * is only a development dependency, for tests/Cortex, and never a
  * suggestion. The dashboard is Atrium v2's, so neither Atrium nor
  * PennantPlus is a dependency, a suggestion or a conflict, and Showroom never
@@ -35,7 +35,7 @@ function impexComposerSection(string $section): array
     return $entries;
 }
 
-it('requires keen 4 and keystone 3 and no other suite package', function (): void {
+it('requires keen 4 and keystone 4 and no other suite package', function (): void {
     $suite = array_filter(
         impexComposerSection('require'),
         fn (string $package): bool => str_starts_with($package, 'refactor-circus/'),
@@ -44,12 +44,12 @@ it('requires keen 4 and keystone 3 and no other suite package', function (): voi
 
     expect($suite)->toBe([
         'refactor-circus/keen' => '^4.0',
-        'refactor-circus/keystone' => '^3.0',
+        'refactor-circus/keystone' => '^4.0',
     ]);
 });
 
-it('needs cortex 3 only to test against it, and never suggests it', function (): void {
-    expect(impexComposerSection('require-dev')['refactor-circus/cortex'] ?? null)->toBe('^3.0')
+it('needs cortex 4 only to test against it, and never suggests it', function (): void {
+    expect(impexComposerSection('require-dev')['refactor-circus/cortex'] ?? null)->toBe('^4.0')
         ->and(impexComposerSection('require'))->not->toHaveKey('refactor-circus/cortex')
         ->and(impexComposerSection('suggest'))->not->toHaveKey('refactor-circus/cortex');
 });
@@ -58,11 +58,11 @@ it('has no suggest key, since cortex was its only suggestion', function (): void
     expect(impexComposer())->not->toHaveKey('suggest');
 });
 
-it('aliases main as the 3.0 branch', function (): void {
+it('aliases main as the 4.0 branch', function (): void {
     /** @var array{branch-alias?: array{dev-main?: string}} $extra */
     $extra = impexComposerSection('extra');
 
-    expect($extra['branch-alias']['dev-main'] ?? null)->toBe('3.0.x-dev');
+    expect($extra['branch-alias']['dev-main'] ?? null)->toBe('4.0.x-dev');
 });
 
 it('never names atrium as a dependency, suggestion or conflict', function (string $section): void {

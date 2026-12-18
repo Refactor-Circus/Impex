@@ -2,9 +2,12 @@
 
 ## [Unreleased](https://github.com/Refactor-Circus/Impex/compare/v3.0.2...HEAD)
 
+To be released as v4.0.0, a major release. See UPGRADE.md.
+
 ### Breaking
 
-- Require `refactor-circus/keen` `^4.0`. Keen 4 serves a package's history only where the package asks: Impex registers `GET impex/history` with `Keen::historyRoutes('impex')` in its route group and adds `list-impex-history-tool` from `Keen::historyTools('impex')` in `ImpexServer::createContext()`, behind the new `impex.keen.history.routes` / `impex.keen.history.mcp` flags (both `true` by default; `IMPEX_KEEN_HISTORY_ROUTES`, `IMPEX_KEEN_HISTORY_MCP`). Every history read now needs a signed-in user, and Cortex 3 agents no longer see the history tool. See UPGRADE.md.
+- Require `refactor-circus/keystone` `^4.0` (and `refactor-circus/cortex` `^4.0` in `require-dev`). `dev-main` is now aliased to `4.0.x-dev`.
+- Require `refactor-circus/keen` `^4.0`. Keen 4 serves a package's history only where the package asks: Impex registers `GET impex/history` with `Keen::historyRoutes('impex')` in its route group and adds `list-impex-history-tool` from `Keen::historyTools('impex')` in `ImpexServer::createContext()`, behind the new `impex.keen.history.routes` / `impex.keen.history.mcp` flags (both `true` by default; `IMPEX_KEEN_HISTORY_ROUTES`, `IMPEX_KEEN_HISTORY_MCP`). Every history read now needs a signed-in user. Cortex 4 reads the server's context, so its agents see the history tool as `impex__list-impex-history-tool` while the flag is on. See UPGRADE.md.
 
 ### Changed
 

@@ -1,13 +1,13 @@
 # Upgrade Guide
 
-## Upgrading to Keen 4
+## Upgrading to 4.0 from 3.x
 
-Impex now requires `refactor-circus/keen` `^4.0`. Upgrade them together: `composer require refactor-circus/impex refactor-circus/keen:^4.0`.
+Impex 4.0 requires `refactor-circus/keystone` `^4.0` and `refactor-circus/keen` `^4.0`. Upgrade them together: `composer require refactor-circus/impex:^4.0 refactor-circus/keen:^4.0 refactor-circus/keystone:^4.0` (and `refactor-circus/cortex:^4.0` if you use Cortex).
 
 1. **Nothing to register.** Impex opts in to its own history: `GET impex/history` (`impex.history.index`) and `list-impex-history-tool` keep their names, now served behind `impex.keen.history.routes` and `impex.keen.history.mcp`, both `true` by default (`IMPEX_KEEN_HISTORY_ROUTES`, `IMPEX_KEEN_HISTORY_MCP`). Only the boolean `true` serves. Remove `routes`, `mcp` and `except` from a published `config/keen.php`; `keen.history.enabled` still switches every package's history off.
 2. **Published config.** Add the `keen` section to a published `config/impex.php`, or republish it (`php artisan vendor:publish --tag=impex-config --force`). Without the section, nothing is served.
 3. **Signed-in readers only.** Keen 4 refuses every guest read, whatever `impex.authorization.enabled` says, and a plain signed-in user reading one record's history needs `view` on it, `impex.audit.view`, Keen's `viewAuditLog` ability or `keen.entries.view`.
-4. **Cortex agents.** Cortex 3 offers Impex's declared tools only; the history tool is added in the server's context, so agents do not see `impex__list-impex-history-tool` until Cortex reads it.
+4. **Cortex agents.** Cortex 4 reads the tools Impex's server context really serves, so agents see `impex__list-impex-history-tool` while `impex.keen.history.mcp` is on.
 5. **Re-run `php artisan route:cache`.**
 
 

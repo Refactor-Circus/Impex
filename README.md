@@ -667,9 +667,9 @@ Cortex offers Impex to its agents on its own: when [`refactor-circus/cortex`](ht
 
 About how it works:
 
-- **Cortex 3 does the work:** Impex names no Cortex class and Cortex is only a development dependency of Impex (for its own tests). Without Cortex, these keys do nothing.
+- **Cortex 4 does the work:** Impex names no Cortex class and Cortex is only a development dependency of Impex (for its own tests). Without Cortex, these keys do nothing.
 - **Your config wins:** a server or tool name you registered with Cortex yourself, for example in your own `config/cortex.php`, keeps its registration.
-- **Tool list from the server:** the tools come from `ImpexServer::TOOLS`, which is also the catalog the server serves, so a tool added to Impex reaches Cortex without any change in your app. Keen 4's history tool is added in the server's context, which Cortex 3 does not read, so agents do not see it until Cortex does.
+- **Tool list from the server:** the tools come from `ImpexServer::TOOLS`, which is also the catalog the server serves, so a tool added to Impex reaches Cortex without any change in your app. Cortex 4 reads the tools the server's context really serves, so Keen 4's history tool reaches agents as `impex__list-impex-history-tool` while `impex.keen.history.mcp` is on.
 
 ## UI: Atrium 2.1 (optional)
 
@@ -984,7 +984,7 @@ The code is organised into domain modules under `src/Domains`, each with its own
 
 Package-wide pieces stay at the top level: `ImpexServiceProvider`, the `Impex` class and facade, `ImpexException`, `Mcp\ImpexServer`, `Support` (locks, job middleware and the base policy), `Contracts\JobMiddlewareFactory`, `Testing\Flows` and `impex:prune`. There is no PHP UI code: the stats, search and settings summary endpoints live in the `Run` domain, and the Atrium front-end module lives in `atrium/` (built to `dist/atrium/`).
 
-Impex stands on [refactor-circus/keystone](https://github.com/Refactor-Circus/Keystone), the shared runtime of the Refactor Circus suite. The event contracts, the model-event trait, the base HTTP and MCP requests, the MCP tool and server bases, the authorizer and the domain service provider base come from it (`RefactorCircus\Keystone\...`), so every package of the suite behaves the same way. Auditing comes from [refactor-circus/keen](https://github.com/Refactor-Circus/Keen), which Impex requires: Keen records Impex's changes and serves its history route and tool where Impex opts in (`Keen::historyRoutes('impex')`, `Keen::historyTools('impex')`), and Impex registers who may read them (`Keen::authorizeHistory('impex', …)`). Cortex 3 offers Impex to its agents on its own. The queued jobs keep their `RefactorCircus\Impex\Jobs` names, because those names are inside job payloads already on a queue.
+Impex stands on [refactor-circus/keystone](https://github.com/Refactor-Circus/Keystone), the shared runtime of the Refactor Circus suite. The event contracts, the model-event trait, the base HTTP and MCP requests, the MCP tool and server bases, the authorizer and the domain service provider base come from it (`RefactorCircus\Keystone\...`), so every package of the suite behaves the same way. Auditing comes from [refactor-circus/keen](https://github.com/Refactor-Circus/Keen), which Impex requires: Keen records Impex's changes and serves its history route and tool where Impex opts in (`Keen::historyRoutes('impex')`, `Keen::historyTools('impex')`), and Impex registers who may read them (`Keen::authorizeHistory('impex', …)`). Cortex 4 offers Impex to its agents on its own. The queued jobs keep their `RefactorCircus\Impex\Jobs` names, because those names are inside job payloads already on a queue.
 
 ## Vapor notes
 
