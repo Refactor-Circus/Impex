@@ -6,6 +6,7 @@ namespace RefactorCircus\Impex\Tests;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
+use Illuminate\Support\Facades\Http;
 use Laravel\Mcp\Server\McpServiceProvider;
 use Laravel\Passport\PassportServiceProvider;
 use Orchestra\Testbench\TestCase as Orchestra;
@@ -23,6 +24,16 @@ abstract class TestCase extends Orchestra
      * @var array{private: string, public: string}|null
      */
     private static ?array $passportKeys = null;
+
+    /**
+     * No test reaches the network: an outbound call nothing faked fails it.
+     */
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Http::preventStrayRequests();
+    }
 
     /**
      * @return array<int, class-string>

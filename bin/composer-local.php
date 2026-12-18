@@ -4,8 +4,10 @@
  * Regenerates composer.local.json from composer.json, prepending a path
  * repository for every sibling package checkout (../<Repo>) ahead of the VCS
  * repositories so development installs symlink the local checkouts instead
- * of cloning git. Everything else is copied verbatim: the manifests must only
- * differ in where the custom packages are sourced from.
+ * of cloning git. Everything else is copied verbatim, except the stability:
+ * the local manifest accepts the siblings' dev-main, so the manifests differ
+ * only in where the custom packages are sourced from and which build of
+ * them is acceptable.
  *
  * Composer consults repositories in order, so a package with a local checkout
  * resolves from the path repository while anything without a sibling checkout
@@ -17,7 +19,10 @@
  *     composer local:update
  *
  * composer.local.json and composer.local.lock are gitignored; the committed
- * composer.json (VCS-based) is what CI installs.
+ * composer.json (VCS-based) is what CI installs. Regenerate rather than copy
+ * them: a manifest written before a repository joined composer.json cannot
+ * resolve the packages that need it (ring-master.yml sets job worktrees up
+ * with `composer local:update` for that reason).
  */
 $root = dirname(__DIR__);
 
@@ -43,6 +48,13 @@ foreach ($repositories as $repository) {
 }
 
 $manifest->repositories = [...$paths, ...$repositories];
+
+// A sibling checkout resolves as dev-main (its branch alias), and a path
+// repository is canonical, so with the committed stable minimum Composer
+// refuses it rather than fall back to the VCS tags. Prefer-stable keeps
+// everything that is not linked on its releases.
+$manifest->{'minimum-stability'} = 'dev';
+$manifest->{'prefer-stable'} = true;
 
 file_put_contents(
     $root.'/composer.local.json',

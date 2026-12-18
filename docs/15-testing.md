@@ -17,7 +17,7 @@ it('extracts products', function (): void {
 
 | Helper | Purpose |
 |---|---|
-| `Flows::run($slug, $args)` | Start and drive to completion in-process. No worker needed. |
+| `Flows::run($slug, $args)` | Start and drive to completion in-process. No worker needed. A flow that parks on a signal or a timer comes back `waiting`, its parked step untouched: signal it, or `Flows::travelTo()` past the timer, to resume it. |
 | `Flows::travelTo($moment)` | Move the clock forward and run the sweep — how you test a timeout, a sleep, or a deadline. |
 | `Flows::assertCompleted/assertFailed/assertWaiting` | Status, with the run's error in the failure message. |
 | `Flows::assertStepRan($run, $action, $times)` | An action ran, optionally exactly N times. |
@@ -38,6 +38,21 @@ it('does not repeat a side effect when jobs are redelivered', function (): void 
     Flows::redeliverSteps($run);
 
     Flows::assertStepRan($run, ChargeCard::class, times: 1);
+});
+```
+
+A parked run resumes exactly where it stopped:
+
+```php
+it('waits for approval, then finishes', function (): void {
+    $run = Flows::run('approve-order', ['order-1']);
+
+    Flows::assertAwaitingSignal($run, 'approval');
+
+    Impex::signal($run, 'approval', ['approved' => true]);
+
+    Flows::assertCompleted($run);
+    Flows::assertStepRan($run, ReserveStock::class, times: 1);
 });
 ```
 

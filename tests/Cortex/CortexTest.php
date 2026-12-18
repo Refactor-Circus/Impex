@@ -44,8 +44,12 @@ it('offers every Impex tool to Cortex agents as impex__{tool}, tagged impex', fu
     }
 });
 
-it('offers Keen\'s history tool for Impex while Impex audits', function (): void {
-    expect(app(ToolRegistry::class)->names())->toContain('impex__list-impex-history-tool');
+it('offers agents no history tool: Keen 4 adds it to ImpexServer\'s context, which Cortex 3 does not read', function (): void {
+    // Cortex 3 offers a package's TOOLS plus Keystone's McpHooks tools. Keen 4
+    // stopped hooking the history tool in, and Impex adds it in
+    // createContext() instead, so agents see it again only once Cortex reads
+    // the server's context.
+    expect(app(ToolRegistry::class)->names())->not->toContain('impex__list-impex-history-tool');
 });
 
 it('offers only the tools listed in config', function (): void {

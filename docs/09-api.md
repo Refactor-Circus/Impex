@@ -698,7 +698,9 @@ which fields changed. Filter with `subject_type` and `subject_id` for one
 record, or `action`; cursor paginated with `cursor` and `per_page`.
 Keen serves the route ([refactor-circus/keen](https://github.com/Refactor-Circus/Keen),
 which Impex requires and installs with itself) as `impex.history.index`, behind
-`impex.routes.middleware`, and Impex decides who may read it
+`impex.routes.middleware`, registered by Impex with `Keen::historyRoutes('impex')`
+while `impex.keen.history.routes` is on (it is by default; off, the route does
+not exist), and Impex decides who may read it
 (`Keen::authorizeHistory('impex', …)` in `ImpexServiceProvider::boot()`): a
 guest gets `401`, the whole history needs `impex.audit.view`, and one record's
 history needs `view` on the record (`viewAny` on its class once it is deleted);
