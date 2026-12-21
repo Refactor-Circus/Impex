@@ -158,7 +158,7 @@ arch('every table name comes from Tables, never a literal')
         $files = [dirname(__DIR__).'/database/migrations/*.php'];
 
         foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(dirname(__DIR__).'/src', FilesystemIterator::SKIP_DOTS)) as $file) {
-            if ($file instanceof SplFileInfo && $file->getExtension() === 'php' && ! str_ends_with($file->getPathname(), 'Support/Tables.php')) {
+            if ($file instanceof SplFileInfo && $file->getExtension() === 'php' && ! str_ends_with(str_replace('\\', '/', $file->getPathname()), 'Support/Tables.php')) {
                 $files[] = $file->getPathname();
             }
         }
