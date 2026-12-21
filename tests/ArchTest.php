@@ -37,7 +37,7 @@ arch('nothing uses Cortex')
 // UPGRADE.md names them.
 arch('nothing names what Keystone 3 removed')
     ->expect(function (): array {
-        $root = dirname(__DIR__);
+        $root = str_replace('\\', '/', dirname(__DIR__));
         $skipped = [$root.'/tests/ArchTest.php', $root.'/tests/Feature/DocsTest.php'];
         $needles = [
             'Keystone\Audit',
@@ -57,7 +57,7 @@ arch('nothing names what Keystone 3 removed')
         $folders = array_map(fn (string $folder): string => $root.'/'.$folder, ['src', 'config', 'tests', 'workbench', 'resources', 'docs']);
 
         foreach (Finder::create()->files()->in($folders)->exclude(['agent/specs', 'storage', 'node_modules']) as $file) {
-            $files[] = $file->getPathname();
+            $files[] = str_replace('\\', '/', $file->getPathname());
         }
 
         $offenders = [];
