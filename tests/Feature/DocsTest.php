@@ -10,7 +10,7 @@ declare(strict_types=1);
  * through Impex.
  *
  * They also promise what v3.0.0 changes: Keen (a dependency) serves Impex's
- * history under the same route, tool name and rule, and Cortex 3 offers Impex
+ * history under the same route, tool name and rule, and Cortex 4 offers Impex
  * to its agents on its own. The CHANGELOG and UPGRADE.md say how to move, and
  * UPGRADE.md names the 2.x pieces that are gone (which tests/ArchTest.php
  * keeps out of every other doc).

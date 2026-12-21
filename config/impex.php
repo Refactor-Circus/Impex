@@ -632,19 +632,39 @@ return [
     |--------------------------------------------------------------------------
     |
     | Impex keeps no audit log of its own: Keen records Impex's changes
-    | (refactor-circus/keen, which Impex requires) and serves their history
-    | for Impex, as the `GET /impex/history` route (`impex.history.index`,
-    | behind `routes.middleware`) and the `list-impex-history-tool` MCP tool.
-    | The whole history needs the `impex.audit.view` ability.
+    | (refactor-circus/keen 4, which Impex requires) and serves their history
+    | where Impex asks it to, as the `GET /impex/history` route
+    | (`impex.history.index`, behind `routes.middleware`) and the
+    | `list-impex-history-tool` MCP tool. The whole history needs the
+    | `impex.audit.view` ability, one record's `view` on that record, and
+    | every read a signed-in user.
     |
-    | enabled: On by default (IMPEX_AUDIT_ENABLED). Off keeps Impex out of the
-    |          audit log: Keen records nothing of Impex's, the history route
-    |          answers 404 and the history tool is not offered.
+    | audit.enabled:         On by default (IMPEX_AUDIT_ENABLED). Off keeps
+    |                        Impex out of the audit log: Keen records nothing
+    |                        of Impex's, the history route answers 404 and the
+    |                        history tool is not offered.
+    | keen.history.routes:   Serve the history route in Impex's API group. On
+    |                        by default (IMPEX_KEEN_HISTORY_ROUTES): the API
+    |                        is for signed-in staff. Read when routes load,
+    |                        so `route:cache` freezes it. Only the boolean
+    |                        `true` serves.
+    | keen.history.mcp:      Offer the history tool on Impex's MCP server. On
+    |                        by default (IMPEX_KEEN_HISTORY_MCP). Only the
+    |                        boolean `true` offers it. Keen's own
+    |                        `keen.history.enabled` switches both off for
+    |                        every package.
     |
     */
 
     'audit' => [
         'enabled' => filter_var(env('IMPEX_AUDIT_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+    ],
+
+    'keen' => [
+        'history' => [
+            'routes' => filter_var(env('IMPEX_KEEN_HISTORY_ROUTES', true), FILTER_VALIDATE_BOOLEAN),
+            'mcp' => filter_var(env('IMPEX_KEEN_HISTORY_MCP', true), FILTER_VALIDATE_BOOLEAN),
+        ],
     ],
 
     /*

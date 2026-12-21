@@ -22,8 +22,8 @@ class ImpexServiceProvider extends PackageServiceProvider
     /**
      * Describe Impex to the suite's shared runtime. Calls are authorized
      * through the Gate unless `impex.authorization.enabled` turns that off.
-     * Keen serves Impex's history and Cortex offers Impex to its agents, each
-     * on its own; `boot()` tells Keen who may read the history.
+     * Cortex offers Impex to its agents on its own; `boot()` tells Keen who
+     * may read Impex's history and registers its history route.
      */
     protected function definition(): Package
     {
@@ -61,8 +61,11 @@ class ImpexServiceProvider extends PackageServiceProvider
         // grant.
         ImpexAbilities::define($this->app->make(Abilities::class));
 
-        // Keen serves Impex's history; Impex decides who may read it.
+        // Keen serves Impex's history where Impex asks it to; Impex decides
+        // who may read it.
         Keen::authorizeHistory('impex', $this->allowsHistory(...));
+
+        $this->registerHistoryRoutes();
 
         $this->registerPolicies();
 
@@ -84,6 +87,15 @@ class ImpexServiceProvider extends PackageServiceProvider
         ], ['impex', 'impex-migrations']);
 
         $this->commands([PruneCommand::class]);
+    }
+
+    /**
+     * Keen's history route, `GET impex/history` (`impex.history.index`), in
+     * Impex's own API group, while `impex.keen.history.routes` is `true`.
+     */
+    private function registerHistoryRoutes(): void
+    {
+        $this->loadApiRoutesFrom(fn () => Keen::historyRoutes('impex'));
     }
 
     /**

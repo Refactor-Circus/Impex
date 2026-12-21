@@ -16,7 +16,7 @@ use RefactorCircus\Impex\Domains\Run\Mcp\Tools\ListRunsTool;
 use RefactorCircus\Impex\Mcp\ImpexServer;
 
 /*
- * Cortex 3 picks Impex up on its own from Keystone's package registry: Impex
+ * Cortex 4 picks Impex up on its own from Keystone's package registry: Impex
  * calls nothing of Cortex's, and `impex.cortex.*` decides what is offered.
  * Agents see each tool as `impex__{tool}` (Cortex D-014); `impex.cortex.tools`
  * and published description overrides keep the bare names.
@@ -44,8 +44,15 @@ it('offers every Impex tool to Cortex agents as impex__{tool}, tagged impex', fu
     }
 });
 
-it('offers Keen\'s history tool for Impex while Impex audits', function (): void {
+it('offers agents the history tool Impex adds to ImpexServer\'s context, and not once impex.keen.history.mcp is off', function (): void {
+    // Cortex 4 reads the tools ImpexServer::createContext() really serves,
+    // so Keen 4's history tool reaches agents wherever Impex opts in.
     expect(app(ToolRegistry::class)->names())->toContain('impex__list-impex-history-tool');
+
+    config()->set('impex.keen.history.mcp', false);
+    app()->forgetInstance(ToolRegistry::class);
+
+    expect(app(ToolRegistry::class)->names())->not->toContain('impex__list-impex-history-tool');
 });
 
 it('offers only the tools listed in config', function (): void {

@@ -133,7 +133,7 @@ final class Engine
             ->where('sequence', $sequence)
             ->first();
 
-        if (! $step instanceof RunStepModel || ! $step->status->isClaimable()) {
+        if (! $step instanceof RunStepModel || ! $step->type->isExecutable() || ! $step->status->isClaimable()) {
             return;
         }
 
@@ -369,7 +369,9 @@ final class Engine
      *
      * For tests and for short flows behind a request. Steps are executed inline
      * rather than queued, so nothing here depends on a worker running. A run
-     * that parks on a signal or a timer will not finish and is returned as-is.
+     * that parks on a signal or a timer will not finish and is returned as-is:
+     * only action and rollback steps are pushed, so the parked step stays
+     * pending for its signal, its timer or the sweep to resolve.
      */
     public function driveToCompletion(RunModel $run, int $seconds): RunModel
     {
@@ -387,12 +389,14 @@ final class Engine
             $pending = RunStepModel::query()
                 ->where('run_id', $run->getKey())
                 ->whereIn('status', [StepStatus::Pending, StepStatus::Running])
+                ->whereIn('type', array_filter(StepType::cases(), fn (StepType $type): bool => $type->isExecutable()))
                 ->orderBy('phase')
                 ->orderBy('sequence')
                 ->get();
 
             if ($pending->isEmpty()) {
-                // Nothing left to push: the run is parked on a signal or timer.
+                // Nothing left to push: the run is parked on a signal, a
+                // timer, a child or a batch, which this process does not drive.
                 return $run->refresh();
             }
 

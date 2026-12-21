@@ -40,9 +40,9 @@ php artisan migrate
 
 Impex requires [`refactor-circus/keen`](https://github.com/Refactor-Circus/Keen),
 the suite's audit log, and installs it with itself: Keen records Impex's
-changes and serves Impex's history (see [HTTP API](#http-api)). Its
-migrations run with `php artisan migrate`. Upgrading from 2.x? See
-[UPGRADE.md](UPGRADE.md).
+changes, and Impex serves its history through Keen 4 (see
+[HTTP API](#http-api)). Its migrations run with `php artisan migrate`.
+Upgrading? See [UPGRADE.md](UPGRADE.md).
 
 The operator API signs in with [Passport](https://laravel.com/docs/passport)
 by default (`impex.routes.middleware` is `['api', 'auth:api']`), and
@@ -525,10 +525,12 @@ Run listing filters on `status`, `flow`, `trigger`, `owner_type`+`owner_id`,
 Triggering answers `202` with the run — never inline execution. A broken rule
 (a disabled flow, a signal to a finished run) answers `409` with its message.
 `GET impex/history` (`impex.history.index`) lists Impex's audit entries,
-newest first. Keen serves it, behind `impex.routes.middleware`, and Impex
-decides who may read it: the whole history needs `impex.audit.view`, one
-record's history `view` on the record. With `impex.audit.enabled` off it
-answers `404` (`Auditing is turned off for this package.`).
+newest first. Keen serves it in Impex's own route group, where Impex
+registers it with `Keen::historyRoutes('impex')`, behind `impex.routes.middleware`, while
+`impex.keen.history.routes` is on (the default), and decides who may read it:
+the whole history needs `impex.audit.view`, one record's history `view` on
+the record. With `impex.audit.enabled` off it answers `404` (`Auditing is
+turned off for this package.`).
 
 Every endpoint is one line: validation rules come from an Action's static
 `rules()`, and the request's `persist()` calls that same Action. The MCP surface
@@ -634,9 +636,9 @@ subscription tools `list-streams-tool`, `list-subscribers-tool`,
 `create-subscription-tool`, `update-subscription-tool`,
 `delete-subscription-tool`, `ping-subscription-tool`,
 `export-subscription-tool`, `update-subscription-subjects-tool`,
-`list-subscription-events-tool`, `list-deliveries-tool`. Keen serves the
-history tool beside them, `list-impex-history-tool`, while
-`impex.audit.enabled` is on. See [MCP](docs/10-mcp.md).
+`list-subscription-events-tool`, `list-deliveries-tool`. Keen's history
+tool, `list-impex-history-tool`, joins them in `ImpexServer::createContext()`
+while `impex.keen.history.mcp` and `impex.audit.enabled` are on. See [MCP](docs/10-mcp.md).
 
 The server's instructions tell an agent the things it cannot infer from the
 schema: that `run-flow-tool` is asynchronous and `show-run-tool` must be polled, that a
@@ -665,9 +667,9 @@ Cortex offers Impex to its agents on its own: when [`refactor-circus/cortex`](ht
 
 About how it works:
 
-- **Cortex 3 does the work:** Impex names no Cortex class and Cortex is only a development dependency of Impex (for its own tests). Without Cortex, these keys do nothing.
+- **Cortex 4 does the work:** Impex names no Cortex class and Cortex is only a development dependency of Impex (for its own tests). Without Cortex, these keys do nothing.
 - **Your config wins:** a server or tool name you registered with Cortex yourself, for example in your own `config/cortex.php`, keeps its registration.
-- **Tool list from the server:** the tools come from `ImpexServer::TOOLS`, which is also the catalog the server serves, so a tool added to Impex reaches Cortex without any change in your app. Keen's history tool is offered beside them, as `impex__list-impex-history-tool`, while Impex audits.
+- **Tool list from the server:** the tools come from `ImpexServer::TOOLS`, which is also the catalog the server serves, so a tool added to Impex reaches Cortex without any change in your app. Cortex 4 reads the tools the server's context really serves, so Keen 4's history tool reaches agents as `impex__list-impex-history-tool` while `impex.keen.history.mcp` is on.
 
 ## UI: Atrium 2.1 (optional)
 
@@ -982,7 +984,7 @@ The code is organised into domain modules under `src/Domains`, each with its own
 
 Package-wide pieces stay at the top level: `ImpexServiceProvider`, the `Impex` class and facade, `ImpexException`, `Mcp\ImpexServer`, `Support` (locks, job middleware and the base policy), `Contracts\JobMiddlewareFactory`, `Testing\Flows` and `impex:prune`. There is no PHP UI code: the stats, search and settings summary endpoints live in the `Run` domain, and the Atrium front-end module lives in `atrium/` (built to `dist/atrium/`).
 
-Impex stands on [refactor-circus/keystone](https://github.com/Refactor-Circus/Keystone), the shared runtime of the Refactor Circus suite. The event contracts, the model-event trait, the base HTTP and MCP requests, the MCP tool and server bases, the authorizer and the domain service provider base come from it (`RefactorCircus\Keystone\...`), so every package of the suite behaves the same way. Auditing comes from [refactor-circus/keen](https://github.com/Refactor-Circus/Keen), which Impex requires: Keen records Impex's changes and serves its history route and tool, and Impex registers who may read them (`Keen::authorizeHistory('impex', …)`). Cortex 3 offers Impex to its agents on its own. The queued jobs keep their `RefactorCircus\Impex\Jobs` names, because those names are inside job payloads already on a queue.
+Impex stands on [refactor-circus/keystone](https://github.com/Refactor-Circus/Keystone), the shared runtime of the Refactor Circus suite. The event contracts, the model-event trait, the base HTTP and MCP requests, the MCP tool and server bases, the authorizer and the domain service provider base come from it (`RefactorCircus\Keystone\...`), so every package of the suite behaves the same way. Auditing comes from [refactor-circus/keen](https://github.com/Refactor-Circus/Keen), which Impex requires: Keen records Impex's changes and serves its history route and tool where Impex opts in (`Keen::historyRoutes('impex')`, `Keen::historyTools('impex')`), and Impex registers who may read them (`Keen::authorizeHistory('impex', …)`). Cortex 4 offers Impex to its agents on its own. The queued jobs keep their `RefactorCircus\Impex\Jobs` names, because those names are inside job payloads already on a queue.
 
 ## Vapor notes
 

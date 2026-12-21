@@ -7,6 +7,7 @@ namespace RefactorCircus\Impex\Mcp;
 use Laravel\Mcp\Server\Attributes\Instructions;
 use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Attributes\Version;
+use Laravel\Mcp\Server\ServerContext;
 use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\ToolSearch;
 use RefactorCircus\Impex\Domains\Channel\Mcp\Tools\CreateChannelTool;
@@ -46,6 +47,7 @@ use RefactorCircus\Impex\Domains\Subscription\Mcp\Tools\ShowSubscriptionTool;
 use RefactorCircus\Impex\Domains\Subscription\Mcp\Tools\UpdateSubscriberTool;
 use RefactorCircus\Impex\Domains\Subscription\Mcp\Tools\UpdateSubscriptionSubjectsTool;
 use RefactorCircus\Impex\Domains\Subscription\Mcp\Tools\UpdateSubscriptionTool;
+use RefactorCircus\Keen\Facades\Keen;
 use RefactorCircus\Keystone\Mcp\Server;
 
 #[Name('Impex')]
@@ -70,8 +72,8 @@ final class ImpexServer extends Server
 {
     /**
      * Every tool Impex declares, behind ToolSearch. Cortex offers them to its
-     * agents when it is installed; Keen adds the history tool
-     * (`list-impex-history-tool`) beside them while Impex audits.
+     * agents when it is installed. Keen's history tool
+     * (`list-impex-history-tool`) joins them in `createContext()`.
      *
      * @var array<int, class-string<Tool>>
      */
@@ -134,4 +136,16 @@ final class ImpexServer extends Server
     protected array $tools = [
         ToolSearch::class => self::TOOLS,
     ];
+
+    /**
+     * Offer Keen's history tool beside Impex's own while
+     * `impex.keen.history.mcp` is `true` and Impex audits. Assigned from
+     * `TOOLS`, so building the context again never adds it twice.
+     */
+    public function createContext(): ServerContext
+    {
+        $this->tools = [ToolSearch::class => [...self::TOOLS, ...Keen::historyTools('impex')]];
+
+        return parent::createContext();
+    }
 }

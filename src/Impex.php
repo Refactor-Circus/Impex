@@ -149,8 +149,9 @@ class Impex
      *
      * For tests, and for short flows behind a request. Steps execute inline
      * rather than being queued, so nothing here needs a worker. A flow that
-     * parks on a signal or a timer will not finish and is returned as it
-     * stands; the budget is `impex.limits.sync_seconds`.
+     * parks on a signal or a timer will not finish and is returned waiting,
+     * its parked step untouched: delivering the signal, or the timer firing
+     * on `impex:tick`, resumes it. The budget is `impex.limits.sync_seconds`.
      *
      * @param  array<int|string, mixed>  $arguments  Positional, or keyed by
      *                                               parameter name.

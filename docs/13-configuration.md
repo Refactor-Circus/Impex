@@ -176,10 +176,18 @@ A guest is refused with `401`, a signed-in user without the ability with `403`.
 | --- | --- | --- |
 | `enabled` | `true` (`IMPEX_AUDIT_ENABLED`) | Impex keeps no audit log of its own: Keen (refactor-circus/keen, which Impex requires) records every change Impex makes. Set to `false` to keep Impex out of the audit log: Keen records nothing of Impex's, `GET /impex/history` answers `404` and `list-impex-history-tool` is not offered. |
 
-Keen serves Impex's history as `GET /impex/history` (`impex.history.index`,
-behind `routes.middleware`) and the `list-impex-history-tool` MCP tool. The
-whole history needs the `impex.audit.view` ability; one record's history needs
-`view` on the record.
+## `keen.history`
+
+| Key | Default | |
+| --- | --- | --- |
+| `routes` | `true` (`IMPEX_KEEN_HISTORY_ROUTES`) | Serve `GET /impex/history` (`impex.history.index`, behind `routes.middleware`) in Impex's route group. Read when routes load, so `route:cache` freezes it. Only the boolean `true` serves. |
+| `mcp` | `true` (`IMPEX_KEEN_HISTORY_MCP`) | Offer `list-impex-history-tool` on Impex's MCP server while Impex audits. Only the boolean `true` offers it. |
+
+Keen serves a package's history (Keen 4) only where the package asks: Impex calls
+`Keen::historyRoutes('impex')` and `Keen::historyTools('impex')`, gated by
+these flags. Keen's `keen.history.enabled` switches both off for every
+package. The whole history needs the `impex.audit.view` ability; one record's
+history needs `view` on the record; every read needs a signed-in user.
 
 ## `policies`
 
