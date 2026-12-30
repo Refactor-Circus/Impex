@@ -20,6 +20,9 @@ final class ActionBuilder
 
     private int $maxAttempts = 1;
 
+    /** @var list<int>|null */
+    private ?array $backoff = null;
+
     private bool $continueOnFailure = false;
 
     private mixed $fallback = null;
@@ -64,6 +67,25 @@ final class ActionBuilder
     public function tries(int $attempts): self
     {
         $this->maxAttempts = max(1, $attempts);
+
+        return $this;
+    }
+
+    /**
+     * How many seconds to wait between attempts: one number for every wait,
+     * or a list with one per attempt, whose last entry repeats. Without it a
+     * step waits a minute longer after each attempt, up to 15 minutes.
+     *
+     * A wait longer than the queue can delay a job becomes a timer, so it
+     * may be hours.
+     *
+     * @param  int|array<int, int>  $seconds
+     */
+    public function backoff(int|array $seconds): self
+    {
+        $waits = array_map(fn (int $wait): int => max(0, $wait), array_values((array) $seconds));
+
+        $this->backoff = $waits === [] ? null : $waits;
 
         return $this;
     }
@@ -124,6 +146,7 @@ final class ActionBuilder
             unitId: $this->unitId,
             rollbackFailure: $this->rollbackFailure,
             rollbackTogether: $this->rollbackTogether,
+            backoff: $this->backoff,
         );
     }
 

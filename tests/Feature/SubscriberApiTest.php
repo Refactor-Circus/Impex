@@ -6,6 +6,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Laravel\Passport\Http\Middleware\CheckToken;
+use RefactorCircus\Impex\Domains\Run\Models\RunModel;
+use RefactorCircus\Impex\Domains\Run\Services\Engine;
 use RefactorCircus\Impex\Domains\Subscription\Contracts\ResolvesSubscriber;
 use RefactorCircus\Impex\Domains\Subscription\Mcp\Tools\CreateSubscriberTool;
 use RefactorCircus\Impex\Domains\Subscription\Mcp\Tools\CreateSubscriptionTool;
@@ -110,8 +112,12 @@ it('pings, pauses, resumes and replays a subscription', function (): void {
     ], $headers)->json('data.id');
 
     $this->postJson("/impex/subscriber/subscriptions/{$id}/ping", [], $headers)
-        ->assertOk()
-        ->assertJsonPath('data.successful', true);
+        // Accepted, not delivered: the message says how it went.
+        ->assertStatus(202)
+        ->assertJsonStructure(['data' => ['message_id', 'run_id']]);
+
+    Http::assertNothingSent();
+    app(Engine::class)->driveToCompletion(RunModel::query()->sole(), 5);
 
     Http::assertSent(fn ($request): bool => $request->data()['type'] === 'ping');
 

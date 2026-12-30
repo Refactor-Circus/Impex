@@ -10,4 +10,5 @@ enum TimerKind: string
     case SignalTimeout = 'signal_timeout';
     case RunDeadline = 'run_deadline';
     case StepDeadline = 'step_deadline';
+    case StepRetry = 'step_retry';
 }

@@ -7,7 +7,7 @@ namespace RefactorCircus\Impex\Domains\Run\Exceptions;
 use RefactorCircus\Impex\Exceptions\ImpexException;
 
 /**
- * A resumable step asked to be resumed but is not making progress.
+ * A step that keeps being run without getting anywhere.
  */
 final class StalledStepException extends ImpexException
 {
@@ -18,6 +18,15 @@ final class StalledStepException extends ImpexException
             'Advance the cursor past the work already done before yielding.',
             $action,
             $cursor ?? 'null',
+        ));
+    }
+
+    public static function leaseLapsed(string $action): self
+    {
+        return new self(sprintf(
+            'The worker running the action [%s] never came back, and neither did the one that tried again. '.
+            'It was probably killed: check its memory use and how long it runs.',
+            $action,
         ));
     }
 

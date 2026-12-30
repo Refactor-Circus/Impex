@@ -76,9 +76,23 @@
                                                         "type": "boolean"
                                                     },
                                                     "flow": {
-                                                        "description": "The flow an inbound channel starts.",
+                                                        "description": "The flow a message on the channel starts. Null starts nothing inbound, and the built-in send outbound.",
                                                         "type": [
                                                             "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "flow_handler": {
+                                                        "description": "The class that picks the flow from the message, when the channel names one.",
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "retry": {
+                                                        "description": "The channel's own retries: tries, and backoff in seconds. Null uses the application's default.",
+                                                        "type": [
+                                                            "object",
                                                             "null"
                                                         ]
                                                     },
@@ -119,6 +133,8 @@
                                                     "body_policy",
                                                     "verifies_signatures",
                                                     "flow",
+                                                    "flow_handler",
+                                                    "retry",
                                                     "path",
                                                     "options",
                                                     "stored",
@@ -888,6 +904,14 @@
                                                         "type": "string"
                                                     },
                                                     "run_id": {
+                                                        "description": "The run that caused the message, when a run did.",
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "started_run_id": {
+                                                        "description": "The run the message started: its channel's flow, or for an outbound message the built-in send.",
                                                         "type": [
                                                             "string",
                                                             "null"
@@ -977,8 +1001,23 @@
                                                         ]
                                                     },
                                                     "error": {
+                                                        "description": "What the last attempt ran into.",
                                                         "type": [
                                                             "object",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "response_preview": {
+                                                        "description": "The start of what the other side answered.",
+                                                        "type": [
+                                                            "string",
+                                                            "null"
+                                                        ]
+                                                    },
+                                                    "sent_at": {
+                                                        "description": "When an outbound message got across. Null while it is queued or being retried, and when it failed.",
+                                                        "type": [
+                                                            "string",
                                                             "null"
                                                         ]
                                                     },
@@ -1015,6 +1054,7 @@
                                                 "required": [
                                                     "id",
                                                     "run_id",
+                                                    "started_run_id",
                                                     "step_id",
                                                     "direction",
                                                     "channel",
@@ -1032,6 +1072,8 @@
                                                     "signature_valid",
                                                     "duration_ms",
                                                     "error",
+                                                    "response_preview",
+                                                    "sent_at",
                                                     "replayed_from_id",
                                                     "replayed_by_type",
                                                     "replayed_by_id",
@@ -4189,7 +4231,7 @@
                     }
                 ],
                 "responses": {
-                    "200": {
+                    "202": {
                         "description": "",
                         "content": {
                             "application/json": {
@@ -4199,28 +4241,16 @@
                                         "data": {
                                             "type": "object",
                                             "properties": {
-                                                "successful": {
-                                                    "type": "string"
-                                                },
-                                                "status_code": {
-                                                    "type": "string"
-                                                },
-                                                "duration_ms": {
-                                                    "type": "string"
-                                                },
-                                                "error": {
-                                                    "type": "string"
-                                                },
                                                 "message_id": {
+                                                    "type": "string"
+                                                },
+                                                "run_id": {
                                                     "type": "string"
                                                 }
                                             },
                                             "required": [
-                                                "successful",
-                                                "status_code",
-                                                "duration_ms",
-                                                "error",
-                                                "message_id"
+                                                "message_id",
+                                                "run_id"
                                             ]
                                         }
                                     },
@@ -4865,7 +4895,7 @@
                     }
                 ],
                 "responses": {
-                    "200": {
+                    "202": {
                         "description": "",
                         "content": {
                             "application/json": {
@@ -4875,28 +4905,16 @@
                                         "data": {
                                             "type": "object",
                                             "properties": {
-                                                "successful": {
-                                                    "type": "string"
-                                                },
-                                                "status_code": {
-                                                    "type": "string"
-                                                },
-                                                "duration_ms": {
-                                                    "type": "string"
-                                                },
-                                                "error": {
-                                                    "type": "string"
-                                                },
                                                 "message_id": {
+                                                    "type": "string"
+                                                },
+                                                "run_id": {
                                                     "type": "string"
                                                 }
                                             },
                                             "required": [
-                                                "successful",
-                                                "status_code",
-                                                "duration_ms",
-                                                "error",
-                                                "message_id"
+                                                "message_id",
+                                                "run_id"
                                             ]
                                         }
                                     },
@@ -5319,6 +5337,19 @@
                             "null"
                         ]
                     },
+                    "flow_handler": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "retry": {
+                        "type": [
+                            "object",
+                            "null"
+                        ],
+                        "additionalProperties": {}
+                    },
                     "path": {
                         "type": [
                             "string",
@@ -5354,6 +5385,8 @@
                     "body_policy",
                     "verifies_signatures",
                     "flow",
+                    "flow_handler",
+                    "retry",
                     "path",
                     "options",
                     "stored",
@@ -5516,6 +5549,12 @@
                             "null"
                         ]
                     },
+                    "started_run_id": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
                     "step_id": {
                         "type": [
                             "string",
@@ -5606,6 +5645,18 @@
                         ],
                         "additionalProperties": {}
                     },
+                    "response_preview": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "sent_at": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
                     "replayed_from_id": {
                         "type": [
                             "string",
@@ -5634,6 +5685,7 @@
                 "required": [
                     "id",
                     "run_id",
+                    "started_run_id",
                     "step_id",
                     "direction",
                     "channel",
@@ -5651,6 +5703,8 @@
                     "signature_valid",
                     "duration_ms",
                     "error",
+                    "response_preview",
+                    "sent_at",
                     "replayed_from_id",
                     "replayed_by_type",
                     "replayed_by_id",
@@ -6221,9 +6275,35 @@
                         "$ref": "#/components/schemas/BodyPolicy"
                     },
                     "options": {
-                        "type": "array",
-                        "items": {
-                            "type": "string"
+                        "type": "object",
+                        "properties": {
+                            "flow": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "maxLength": 255
+                            },
+                            "flow_handler": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "maxLength": 255
+                            },
+                            "retry": {
+                                "type": "object",
+                                "properties": {
+                                    "tries": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 100
+                                    },
+                                    "backoff": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
                         }
                     },
                     "credentials": {
@@ -6664,9 +6744,35 @@
                         "$ref": "#/components/schemas/BodyPolicy"
                     },
                     "options": {
-                        "type": "array",
-                        "items": {
-                            "type": "string"
+                        "type": "object",
+                        "properties": {
+                            "flow": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "maxLength": 255
+                            },
+                            "flow_handler": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ],
+                                "maxLength": 255
+                            },
+                            "retry": {
+                                "type": "object",
+                                "properties": {
+                                    "tries": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "maximum": 100
+                                    },
+                                    "backoff": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
                         }
                     },
                     "credentials": {

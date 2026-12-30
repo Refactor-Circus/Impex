@@ -5,6 +5,7 @@ declare(strict_types=1);
 use RefactorCircus\Impex\Domains\Flow\Exceptions\FlowCollisionException;
 use RefactorCircus\Impex\Domains\Flow\Exceptions\UnknownFlowException;
 use RefactorCircus\Impex\Domains\Flow\Services\FlowRegistry;
+use RefactorCircus\Impex\Domains\Message\Flows\SendMessageFlow;
 use RefactorCircus\Impex\Domains\Run\Enums\RunStatus;
 use RefactorCircus\Impex\Impex;
 use RefactorCircus\Impex\Tests\Fixtures\LinearFlow;
@@ -73,7 +74,8 @@ it('is idempotent when the same class is registered twice', function (): void {
     $registry->register('sync', LinearFlow::class);
     $registry->register('sync', LinearFlow::class);
 
-    expect($registry->registered())->toHaveCount(1);
+    // Beside the send flow Impex registers itself.
+    expect($registry->registered())->toBe(['impex:send' => SendMessageFlow::class, 'sync' => LinearFlow::class]);
 });
 
 it('rejects a class that is not a flow', function (): void {

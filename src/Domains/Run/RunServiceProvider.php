@@ -12,8 +12,11 @@ use RefactorCircus\Impex\Domains\Run\Services\Engine;
 use RefactorCircus\Impex\Domains\Run\Services\EngineOptions;
 use RefactorCircus\Impex\Domains\Run\Services\JobRouter;
 use RefactorCircus\Impex\Domains\Run\Services\Rollbacks;
+use RefactorCircus\Impex\Domains\Run\Services\RunRetrier;
+use RefactorCircus\Impex\Domains\Run\Services\RunStarter;
 use RefactorCircus\Impex\Domains\Run\Services\StepWriter;
 use RefactorCircus\Impex\Domains\Run\Services\Sweeper;
+use RefactorCircus\Impex\Domains\Run\Support\CurrentRun;
 use RefactorCircus\Keystone\Support\ServiceProvider;
 
 class RunServiceProvider extends ServiceProvider
@@ -29,6 +32,12 @@ class RunServiceProvider extends ServiceProvider
         $this->app->singleton(StepWriter::class);
 
         $this->app->singleton(Children::class);
+
+        $this->app->singleton(CurrentRun::class);
+
+        $this->app->singleton(RunStarter::class);
+
+        $this->app->singleton(RunRetrier::class);
 
         $this->app->singleton(Sweeper::class);
 

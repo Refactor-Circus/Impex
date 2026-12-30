@@ -174,6 +174,8 @@ timer forever if the sweep died between claiming and dispatching.
 ],
 ```
 
+A step whose `backoff()` is longer than `max_queue_delay` waits on such a row too.
+
 **If `impex:tick` is not scheduled, a sleeping run never wakes.**
 
 ## Inspecting waits

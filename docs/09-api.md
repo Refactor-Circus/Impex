@@ -103,7 +103,8 @@ Reusing an idempotency key returns the original run rather than starting a
 second one. A flow disabled by an `impex_flows` override is refused — from
 every trigger, not only this endpoint: `Impex::run()` refuses it too, and an
 inbound channel bound to it answers `503` with `Retry-After`, so the sender
-retries once the flow is back on.
+retries once the flow is back on. An outbound message is accepted and held
+until then ([While a flow is paused](18-channels.md#while-a-flow-is-paused)).
 
 ## Runs
 
@@ -177,7 +178,10 @@ A run that has already finished is returned unchanged.
 
 ### `POST impex/runs/{run}/retry`
 
-`202`. Re-queues a drive. Completed steps are not re-executed.
+`202`. Picks a failed run up where it failed: the steps that failed get a fresh
+set of attempts (a batch, its failed items; a child, its own run), and completed
+ones are not run again. A run that was rolled back answers `409`, since what its
+steps did has been undone. For a run that stalled, re-queues a drive.
 
 ## Steps
 
@@ -233,7 +237,8 @@ Filters: `direction`, `channel`, `run`, `since`, `until`, `cursor`, `per_page`.
   "data": [
     {
       "id": "01JQ…",
-      "run_id": "01JQ7X…",
+      "run_id": null,
+      "started_run_id": "01JQ7X…",
       "step_id": null,
       "direction": "inbound",
       "channel": "supplier-feed",
@@ -251,6 +256,8 @@ Filters: `direction`, `channel`, `run`, `since`, `until`, `cursor`, `per_page`.
       "signature_valid": true,
       "duration_ms": null,
       "error": null,
+      "response_preview": null,
+      "sent_at": null,
       "replayed_from_id": null,
       "replayed_by_type": null,
       "replayed_by_id": null,
@@ -261,6 +268,9 @@ Filters: `direction`, `channel`, `run`, `since`, `until`, `cursor`, `per_page`.
 }
 ```
 
+`run_id` is the run that caused the message and `started_run_id` the run it
+started; the `run` filter matches either. `sent_at` is when an outbound message
+got across: `null` while it is queued or being retried, and when it failed.
 `delivery_id` links an outbound row to the subscription delivery that sent it,
 and `replayed_from_id` a replay to the message it replays (filter with
 `?replayed_from={message}` to list a message's replays).
@@ -292,13 +302,15 @@ otherwise `reason` says why: `not_kept` (the channel's body policy),
 ### `POST impex/messages/{message}/replay`
 
 Replays the message through the path it took: inbound, its channel's flow
-starts a new run; outbound, its channel's transport sends it again. Send
+starts a new run; outbound, a new run sends it through its channel. Send
 `body` to replay an edited body, or nothing to replay it unchanged. Answers
 `201` with the new message, whose `replayed_from_id` names the original (which
-never changes) and, inbound, whose `run_id` is the new run. Needs
+never changes) and whose `started_run_id` is the new run. The message is queued,
+not yet sent. Needs
 `impex.messages.replay` for a failed message, `impex.messages.replay-any` for
 any other; a body that was not kept, an edit of a body that is not JSON, an
-edit over the editable limit or one that is not valid JSON is a `422`. See
+edit over the editable limit or one that is not valid JSON, or an outbound
+message still being sent, is a `422`. See
 [Replaying a message](07-ledger.md#replaying-a-message).
 
 ## Channels
@@ -324,6 +336,8 @@ application's channels and their own, never another owner's.
       "body_policy": "all",
       "verifies_signatures": true,
       "flow": "extract-products",
+      "flow_handler": null,
+      "retry": null,
       "path": null,
       "options": [],
       "stored": false,
@@ -461,7 +475,7 @@ serves too under its own prefix:
 | `GET` | `subscriptions/{subscription}` | | |
 | `PATCH` | `subscriptions/{subscription}` | `topics`, `format`, `filter`, `options`, `status` (`active`/`paused`), `replay_from`, `endpoint.url`, `endpoint.to` | |
 | `DELETE` | `subscriptions/{subscription}` | | `204` |
-| `POST` | `subscriptions/{subscription}/ping` | | `{data: {successful, status_code, duration_ms, error, message_id}}` |
+| `POST` | `subscriptions/{subscription}/ping` | | `202` `{data: {message_id, run_id}}`: queued. The message says how the endpoint answered |
 | `POST` | `subscriptions/{subscription}/export` | | `202` with the subscription |
 | `POST` | `subscriptions/{subscription}/rotate-secret` | | The subscription, with `secret` |
 | `POST` | `subscriptions/{subscription}/subjects` | `add`, `remove` (up to 10,000 each) | `{data: {added, removed}}` |

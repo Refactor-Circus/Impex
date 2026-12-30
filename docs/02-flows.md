@@ -106,11 +106,24 @@ $result = $this->action(ChargeCard::class, $orderId, $amount)
 | Method | Effect |
 |---|---|
 | `tries(int)` | Attempts before the step fails terminally. Default 1. |
+| `backoff(int\|array)` | Seconds to wait after each failed attempt: one number, or a list whose last entry repeats. Default: a minute longer each time, up to 15 minutes. |
 | `undoWith(string $class, ...$args)` | Rollback to run if a later step fails. Class, not closure — see [Rollback](04-rollback.md). |
 | `expiresAt(DateTimeInterface)` | A deadline recorded on the step. |
 | `continueOnFailure(mixed $fallback = null)` | A terminal failure returns `$fallback` instead of unwinding the run. |
 | `run()` | Resolve: return the recorded result, or schedule and suspend. |
 | `descriptor()` | The immutable description, for use inside `parallel()`. |
+
+An exception that implements `Run\Contracts\DoNotRetry` fails the step at once,
+whatever attempts it has left. A step with several tries keeps what each one
+ran into under `error.attempts`.
+
+### `deliver(string $using = DeliverMessage::class): ActionBuilder` and `messageId(): ?string`
+
+For the flow of a channel. `messageId()` is the ledger message that started the
+run; `deliver()` is the step that sends it, for an outbound channel's flow. A
+flow that sends with an action of its own reports the outcome with
+`Impex::report()` instead. See
+[Flows and handlers](18-channels.md#flows-and-handlers).
 
 ### `optionalAction(string $class, mixed ...$arguments): ActionBuilder`
 
@@ -311,8 +324,13 @@ $run->messages;               // ledger entries caused by this run
 ```php
 Impex::signal($run, 'approval', ['approved' => true], idempotencyKey: $eventId);
 Impex::cancel($run, 'No longer needed');
-Impex::retry($run);           // re-queue a drive; completed steps are not re-run
+Impex::retry($run);           // pick a failed run up where it failed
 ```
+
+`retry()` gives the steps that failed a fresh set of attempts, a failed batch its
+failed items, and a failed child its own retry. Completed steps are not run
+again. A run that was rolled back is refused (`CannotRetryRunException`): start a
+new one.
 
 ## Statuses
 

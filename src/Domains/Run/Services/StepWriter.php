@@ -62,6 +62,7 @@ final class StepWriter
                 'together' => $descriptor->rollbackTogether,
             ],
             'max_attempts' => $descriptor->maxAttempts,
+            'backoff' => $descriptor->backoff,
             'undoes_sequence' => $undoes,
             'unit_id' => $descriptor->unitId,
             'expires_at' => $descriptor->expiresAt ?? $this->options->defaultStepDeadline(),
@@ -134,11 +135,11 @@ final class StepWriter
      * A timer row rather than a delayed job, because the queue's delay ceiling
      * is far shorter than the waits a flow can express.
      */
-    public function timer(RunModel $run, int $sequence, TimerKind $kind, DateTimeInterface $wakeAt): void
+    public function timer(RunModel $run, int $sequence, TimerKind $kind, DateTimeInterface $wakeAt, StepPhase $phase = StepPhase::Forward): void
     {
         TimerModel::query()->create([
             'run_id' => $run->getKey(),
-            'phase' => StepPhase::Forward,
+            'phase' => $phase,
             'sequence' => $sequence,
             'kind' => $kind,
             'wake_at' => $wakeAt,

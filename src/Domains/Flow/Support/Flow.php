@@ -6,6 +6,9 @@ namespace RefactorCircus\Impex\Domains\Flow\Support;
 
 use Closure;
 use DateTimeInterface;
+use RefactorCircus\Impex\Domains\Message\Exceptions\MessageRefusedException;
+use RefactorCircus\Impex\Domains\Message\Flows\DeliverMessage;
+use RefactorCircus\Impex\Domains\Message\Services\OutboundProcessor;
 use RefactorCircus\Impex\Domains\Run\Support\Context;
 use RuntimeException;
 
@@ -64,6 +67,38 @@ abstract class Flow
     final protected function optionalAction(string $action, mixed ...$arguments): ActionBuilder
     {
         return $this->action($action, ...$arguments)->continueOnFailure();
+    }
+
+    /**
+     * The ledger message that started this run, by id: the webhook a channel
+     * received, or the message sent through an outbound one. Null for a run
+     * started any other way.
+     */
+    final protected function messageId(): ?string
+    {
+        return $this->context()->messageId();
+    }
+
+    /**
+     * Send the message that started this run through its channel's transport.
+     *
+     * For the flow of an outbound channel, which decides when the message
+     * goes and what happens around it. Retried as the channel says, unless
+     * tries() or backoff() say otherwise here.
+     *
+     * To do something in the same process while the message is being sent,
+     * name an action of your own: its `execute(string $messageId)` calls
+     * DeliverMessage's and returns what that returned.
+     *
+     * @param  class-string  $using
+     */
+    final protected function deliver(string $using = DeliverMessage::class): ActionBuilder
+    {
+        $context = $this->context();
+        $messageId = $context->messageId() ?? throw MessageRefusedException::noMessage($context->run->flow);
+        $retry = app(OutboundProcessor::class)->retryPolicy($context->messageChannel() ?? '');
+
+        return $this->action($using, $messageId)->tries($retry->tries)->backoff($retry->backoff);
     }
 
     /**

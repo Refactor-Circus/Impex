@@ -19,6 +19,9 @@ final readonly class StepDescriptor
     /**
      * @param  array<int, mixed>  $arguments
      * @param  array{action: string, arguments: array<int, mixed>}|null  $rollback
+     * @param  list<int>|null  $backoff  Seconds to wait after each failed
+     *                                   attempt, the last repeating. Null
+     *                                   uses the engine's own.
      */
     public function __construct(
         public StepType $type,
@@ -32,5 +35,6 @@ final readonly class StepDescriptor
         public ?string $unitId = null,
         public RollbackFailure $rollbackFailure = RollbackFailure::Halt,
         public bool $rollbackTogether = false,
+        public ?array $backoff = null,
     ) {}
 }

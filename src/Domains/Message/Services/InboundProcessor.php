@@ -9,23 +9,28 @@ use Illuminate\Http\Request;
 use RefactorCircus\Impex\Domains\Channel\Contracts\ChannelProfile;
 use RefactorCircus\Impex\Domains\Channel\Data\ChannelConfig;
 use RefactorCircus\Impex\Domains\Flow\Exceptions\DisabledFlowException;
+use RefactorCircus\Impex\Domains\Flow\Services\FlowRegistry;
+use RefactorCircus\Impex\Domains\Flow\Support\FlowArguments;
 use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
 use RefactorCircus\Impex\Domains\Run\Enums\RunTrigger;
 use RefactorCircus\Impex\Domains\Run\Models\RunModel;
-use RefactorCircus\Impex\Impex;
+use RefactorCircus\Impex\Domains\Run\Services\RunStarter;
 
 /**
  * Turns a recorded inbound message into a run of its channel's flow.
  *
  * The one way in: a webhook arriving on a channel and an operator replaying
  * one both come through here, so a replay is processed exactly as the
- * original was - the channel's profile asked, its flow started with the
+ * original was - the channel's profile asked, its flow (or the one its
+ * handler picks) started with the
  * decoded body, on its queue, and the run bound to the message.
  */
 final class InboundProcessor
 {
     public function __construct(
-        private readonly Impex $impex,
+        private readonly RunStarter $starter,
+        private readonly ChannelFlows $flows,
+        private readonly FlowRegistry $catalogue,
         private readonly Container $container,
     ) {}
 
@@ -47,21 +52,27 @@ final class InboundProcessor
      */
     public function start(ChannelConfig $config, MessageModel $message, Request $request): ?RunModel
     {
-        if ($config->flow === null) {
+        // A redelivery is the same message, whatever its handler would pick
+        // this time.
+        if ($message->startedRun instanceof RunModel) {
+            return $message->startedRun;
+        }
+
+        $payload = $this->decode($request);
+        $flow = $this->flows->for($config, $message, $payload);
+
+        if ($flow === null) {
             return null;
         }
 
-        $run = $this->impex->run(
-            slug: $config->flow,
-            arguments: [$this->decode($request)],
+        return $this->starter->start(
+            slug: $flow,
+            arguments: FlowArguments::takesAny($this->catalogue->class($flow)) ? [$payload] : [],
             trigger: RunTrigger::Channel,
             idempotencyKey: $message->idempotency_key,
             queue: $config->queue,
+            message: $message,
         );
-
-        $message->update(['run_id' => $run->getKey()]);
-
-        return $run;
     }
 
     /**

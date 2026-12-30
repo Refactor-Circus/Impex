@@ -139,6 +139,8 @@ final class RunModel extends Model
     }
 
     /**
+     * The messages the run caused: what it sent.
+     *
      * @return HasMany<MessageModel, $this>
      */
     public function messages(): HasMany

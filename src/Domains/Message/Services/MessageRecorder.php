@@ -9,7 +9,9 @@ use Illuminate\Contracts\Events\Dispatcher as Events;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Carbon;
 use RefactorCircus\Impex\Domains\Artifact\Enums\ArtifactKind;
+use RefactorCircus\Impex\Domains\Artifact\Exceptions\PayloadException;
 use RefactorCircus\Impex\Domains\Artifact\Services\PayloadStore;
+use RefactorCircus\Impex\Domains\Channel\Data\TransportResult;
 use RefactorCircus\Impex\Domains\Channel\Enums\BodyPolicy;
 use RefactorCircus\Impex\Domains\Channel\Services\ChannelRegistry;
 use RefactorCircus\Impex\Domains\Message\Data\StreamedBody;
@@ -25,7 +27,8 @@ use RefactorCircus\Impex\Support\Tables;
  * linked to the run, step or delivery that caused it. This is the hot path of
  * everything the application sends and receives, so a row is written with one
  * query-builder insert rather than through Eloquent: no model events fire per
- * row, only MessageRecorded.
+ * row, only MessageRecorded. A message Impex sends is recorded before it
+ * goes, so its row is completed by one more plain update per attempt.
  *
  * Bodies up to the artifact threshold are kept whole in the row; larger ones
  * go to the artifact disk, so a 40MB supplier feed does not land in a column.
@@ -53,6 +56,10 @@ final class MessageRecorder
      * @param  StreamedBody|null  $streamed  A body sent as a stream: its size
      *                                       and sha256 are recorded, and it is
      *                                       kept (from its spool) as any body.
+     * @param  string|null  $id  The row's id, when the caller needs it first.
+     * @param  string|null  $envelope  What it takes to send it later, encrypted.
+     * @param  string|null  $builder  The class that builds what it sends, when
+     *                                the body is only a reference.
      */
     public function record(
         Direction $direction,
@@ -73,10 +80,13 @@ final class MessageRecorder
         ?string $deliveryId = null,
         ?int $bytes = null,
         ?StreamedBody $streamed = null,
+        ?string $id = null,
+        ?string $envelope = null,
+        ?string $builder = null,
     ): MessageModel {
         $body ??= '';
         $size = $bytes ?? ($streamed === null ? strlen($body) : $streamed->bytes);
-        $id = (new MessageModel)->newUniqueId();
+        $id ??= (new MessageModel)->newUniqueId();
         $now = Carbon::now();
         $failed = $error !== null || ($statusCode !== null && $statusCode >= 400);
         $keep = ($body !== '' || ($streamed !== null && $streamed->bytes > 0)) && ($policy ?? $this->channels->bodyPolicy($channel))->keeps($failed);
@@ -84,6 +94,7 @@ final class MessageRecorder
         $row = [
             'id' => $id,
             'run_id' => $runId,
+            'started_run_id' => null,
             'step_id' => $stepId,
             'delivery_id' => $deliveryId,
             'direction' => $direction->value,
@@ -107,6 +118,10 @@ final class MessageRecorder
             'replayed_by_type' => null,
             'replayed_by_id' => null,
             'body_edited' => false,
+            'envelope' => $envelope,
+            'builder' => $builder,
+            'response_preview' => null,
+            'sent_at' => null,
             'occurred_at' => $now,
             'created_at' => $now,
             'updated_at' => $now,
@@ -126,6 +141,9 @@ final class MessageRecorder
             $existing = MessageModel::query()
                 ->where('channel', $channel)
                 ->where('idempotency_key', $idempotencyKey)
+                // A locking read: inside a transaction a plain one may not
+                // see the row that just won.
+                ->sharedLock()
                 ->first();
 
             if ($existing instanceof MessageModel) {
@@ -138,6 +156,90 @@ final class MessageRecorder
         $this->events->dispatch(new MessageRecorded($id));
 
         return (new MessageModel)->newFromBuilder($row);
+    }
+
+    /**
+     * Write what came of an attempt on the message it was made for. The
+     * latest attempt is the one that shows.
+     *
+     * @param  int|null  $durationMs  Null when nobody measured it.
+     * @param  array<int, string>  $storeHeaders
+     */
+    public function finish(MessageModel $message, TransportResult $result, ?int $durationMs, array $storeHeaders): void
+    {
+        $headers = $result->headers === null ? null : $this->filterHeaders($result->headers, $storeHeaders);
+
+        $columns = [
+            'status_code' => $result->statusCode,
+            'duration_ms' => $durationMs,
+            'error' => $result->error === null ? null : $this->json($result->error),
+            'response_preview' => $result->response === null ? null : $this->preview(mb_scrub($result->response, 'UTF-8')),
+            'sent_at' => $result->successful ? Carbon::now() : null,
+            'updated_at' => Carbon::now(),
+            ...($result->endpoint === null ? [] : ['endpoint' => $result->endpoint]),
+            ...($result->method === null ? [] : ['method' => $result->method]),
+            ...($headers === null ? [] : ['headers' => $this->json($headers)]),
+        ];
+
+        $this->update($message, $columns);
+    }
+
+    /**
+     * Drop a message's body, what was answered to it and its envelope. Its
+     * size and sha256 stay.
+     */
+    public function forgetBody(MessageModel $message): void
+    {
+        $this->update($message, ['body' => null, 'body_artifact_id' => null, 'body_preview' => null, 'response_preview' => null, 'envelope' => null]);
+    }
+
+    /**
+     * Drop what was needed only to send the message.
+     */
+    public function forgetEnvelope(MessageModel $message): void
+    {
+        if ($message->getRawOriginal('envelope') !== null) {
+            $this->update($message, ['envelope' => null]);
+        }
+    }
+
+    /**
+     * A recorded body, or null when the ledger or its artifact is without it.
+     */
+    public function bodyOrNull(MessageModel $message): ?string
+    {
+        try {
+            return $this->body($message);
+        } catch (PayloadException) {
+            return null;
+        }
+    }
+
+    /**
+     * A recorded body as a stream, read from its artifact without being held.
+     *
+     * @return resource|null
+     */
+    public function stream(MessageModel $message): mixed
+    {
+        if ($message->body_artifact_id !== null) {
+            try {
+                return $this->payloads->readStream($message->body_artifact_id);
+            } catch (PayloadException) {
+                return null;
+            }
+        }
+
+        $stream = $message->body === null ? false : fopen('php://temp', 'w+b');
+
+        if ($stream === false) {
+            return null;
+        }
+
+        fwrite($stream, (string) $message->body);
+        rewind($stream);
+
+        return $stream;
     }
 
     /**
@@ -243,6 +345,19 @@ final class MessageRecorder
             'body_preview' => $this->preview(mb_check_encoding($head, 'UTF-8') ? $head : mb_strcut($head, 0, strlen($head), 'UTF-8')),
             'body_artifact_id' => $this->payloads->putStream($streamed->spool, ArtifactKind::Payload, ['run_id' => $runId, 'message_id' => $id]),
         ];
+    }
+
+    /**
+     * Straight to the table, as rows are written: the ledger fires no model
+     * events.
+     *
+     * @param  array<string, mixed>  $columns
+     */
+    private function update(MessageModel $message, array $columns): void
+    {
+        $this->db->table(Tables::name('messages'))->where('id', $message->getKey())->update($columns);
+
+        $message->setRawAttributes([...$message->getAttributes(), ...$columns], sync: true);
     }
 
     private function preview(string $body): string

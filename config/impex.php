@@ -292,6 +292,11 @@ return [
     | from inside your network. Leave it on outside tests. `allow_insecure`
     | permits plain http:// for those endpoints.
     |
+    | `retry` is how often a message is tried and how many seconds to wait
+    | after each failed attempt, the last entry repeating. A channel's own
+    | `retry` wins. Waits longer than the queue can delay a job are timers,
+    | fired by `impex:tick`.
+    |
     */
 
     'outbound' => [
@@ -300,6 +305,10 @@ return [
         'signer' => StandardWebhooksSigner::class,
         'guard' => true,
         'allow_insecure' => false,
+        'retry' => [
+            'tries' => 5,
+            'backoff' => [60, 300, 900, 3600],
+        ],
     ],
 
     /*
@@ -487,6 +496,7 @@ return [
         //     'transport' => 'http',
         //     'options' => ['url' => 'https://api.carrier.test/rates', 'timeout' => 5],
         //     'body_policy' => 'failures',
+        //     'retry' => ['tries' => 3, 'backoff' => [30, 300]],
         // ],
         // 'ops-mail' => [
         //     'direction' => 'outbound',

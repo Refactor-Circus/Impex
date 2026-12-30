@@ -5,11 +5,19 @@ declare(strict_types=1);
 namespace RefactorCircus\Impex\Domains\Message;
 
 use Illuminate\Contracts\Config\Repository;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
+use RefactorCircus\Impex\Domains\Flow\Services\FlowRegistry;
+use RefactorCircus\Impex\Domains\Message\Flows\SendMessageFlow;
+use RefactorCircus\Impex\Domains\Message\Services\ChannelFlows;
 use RefactorCircus\Impex\Domains\Message\Services\InboundProcessor;
 use RefactorCircus\Impex\Domains\Message\Services\MessageBodies;
 use RefactorCircus\Impex\Domains\Message\Services\MessageRecorder;
+use RefactorCircus\Impex\Domains\Message\Services\MessageSettler;
+use RefactorCircus\Impex\Domains\Message\Services\OutboundProcessor;
 use RefactorCircus\Impex\Domains\Message\Services\OutboundRecorder;
+use RefactorCircus\Impex\Domains\Run\Events\RunCompleted;
+use RefactorCircus\Impex\Domains\Run\Events\RunFailed;
 use RefactorCircus\Keystone\Support\ServiceProvider;
 
 class MessageServiceProvider extends ServiceProvider
@@ -22,12 +30,26 @@ class MessageServiceProvider extends ServiceProvider
 
         $this->app->singleton(MessageBodies::class);
 
+        $this->app->singleton(ChannelFlows::class);
+
         $this->app->singleton(InboundProcessor::class);
+
+        $this->app->singleton(OutboundProcessor::class);
+
+        $this->app->singleton(MessageSettler::class);
     }
 
     public function boot(): void
     {
         $this->loadApiRoutesFrom(__DIR__.'/routes.php');
+
+        // Not resolved here: packages that boot later may still be waiting to
+        // register their flows when the registry is first resolved.
+        $this->callAfterResolving(FlowRegistry::class, function (FlowRegistry $flows): void {
+            $flows->register(SendMessageFlow::SLUG, SendMessageFlow::class);
+        });
+
+        Event::listen([RunCompleted::class, RunFailed::class], [MessageSettler::class, 'handle']);
 
         $this->loadChannelRoutesFrom(__DIR__.'/routes/channels.php');
     }

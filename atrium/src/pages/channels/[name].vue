@@ -39,6 +39,7 @@ const details = computed<AtriumDetailsItem[]>(() => {
     { key: 'body_policy', label: t('impex.channel.body_policy'), value: t(`impex.body_policies.${value.body_policy}`) },
     { key: 'signature', label: t('impex.message.signature'), value: value.verifies_signatures ? t('impex.message.verified') : t('impex.message.unsigned') },
     ...(value.flow ? [{ key: 'flow', label: t('impex.channel.flow'), value: value.flow }] : []),
+    ...(value.flow_handler ? [{ key: 'flow_handler', label: t('impex.channel.flow_handler'), value: value.flow_handler, mono: true }] : []),
     { key: 'source', label: t('impex.channels.source'), value: value.stored ? t('impex.channels.stored') : t('impex.channels.from_config') }
   ]
 })

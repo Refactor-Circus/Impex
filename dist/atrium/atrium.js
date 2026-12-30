@@ -1,5 +1,5 @@
-import { T as e, o as t, p as n, w as r, y as i } from "./chunks/shared-_UUfUMm3.js";
-import { t as a } from "./chunks/ImpexStatusBadge-0Fh6yTGt.js";
+import { C as e, o as t, p as n, v as r, w as i } from "./chunks/shared-DZX6gqky.js";
+import { t as a } from "./chunks/ImpexStatusBadge-0VSSxI_Q.js";
 import { t as o } from "./chunks/ImpexState-C2BI291k.js";
 import { AtriumDetails as s, AtriumErrorCard as c, AtriumNoAccess as l, AtriumStat as u, defineAtriumModule as d, integrationData as f, mergeAtriumMessages as ee, useAtriumIntegration as p } from "@refactor-circus/atrium";
 import { UButton as m, UCard as te, ULink as ne, USkeleton as h } from "@refactor-circus/atrium/ui";
@@ -16,33 +16,33 @@ var A = {
 		data: {},
 		settings: {}
 	},
-	setup(t) {
-		let { t: n } = k(), r = e(), i = _(() => r.data.value?.messages ?? null);
-		return (e, t) => {
+	setup(e) {
+		let { t } = k(), n = i(), r = _(() => n.data.value?.messages ?? null);
+		return (e, i) => {
 			let a = l, o = c, s = h, d = u;
-			return D(r).forbidden.value ? (w(), v(a, {
+			return D(n).forbidden.value ? (w(), v(a, {
 				key: 0,
 				compact: ""
-			})) : D(r).status.value === "error" ? (w(), v(o, {
+			})) : D(n).status.value === "error" ? (w(), v(o, {
 				key: 1,
-				message: D(n)("atrium.widget.failed")
-			}, null, 8, ["message"])) : D(r).status.value === "success" ? D(i) ? (w(), b("div", A, [
+				message: D(t)("atrium.widget.failed")
+			}, null, 8, ["message"])) : D(n).status.value === "success" ? D(r) ? (w(), b("div", A, [
 				S(d, {
-					label: D(n)("impex.widgets.inbound"),
+					label: D(t)("impex.widgets.inbound"),
 					icon: "i-lucide-arrow-down-left",
 					tone: "primary"
 				}, {
-					value: O(() => [x("span", j, E(D(i).inbound), 1)]),
+					value: O(() => [x("span", j, E(D(r).inbound), 1)]),
 					_: 1
 				}, 8, ["label"]),
 				S(d, {
-					label: D(n)("impex.widgets.outbound"),
+					label: D(t)("impex.widgets.outbound"),
 					icon: "i-lucide-arrow-up-right"
 				}, {
-					value: O(() => [x("span", M, E(D(i).outbound), 1)]),
+					value: O(() => [x("span", M, E(D(r).outbound), 1)]),
 					_: 1
 				}, 8, ["label"]),
-				x("p", N, E(D(n)("impex.widgets.window", { hours: D(i).window_hours })), 1)
+				x("p", N, E(D(t)("impex.widgets.window", { hours: D(r).window_hours })), 1)
 			])) : y("", !0) : (w(), v(s, {
 				key: 2,
 				class: "h-10"
@@ -61,21 +61,21 @@ var A = {
 		data: {},
 		settings: {}
 	},
-	setup(t) {
-		let { t: r } = k(), a = e(), o = _(() => a.data.value?.runs.recent_failures ?? null);
-		return (e, t) => {
+	setup(e) {
+		let { t } = k(), a = i(), o = _(() => a.data.value?.runs.recent_failures ?? null);
+		return (e, i) => {
 			let s = l, u = c, d = h, f = ne;
 			return w(), b("div", F, [D(a).forbidden.value ? (w(), v(s, {
 				key: 0,
 				compact: ""
 			})) : D(a).status.value === "error" ? (w(), v(u, {
 				key: 1,
-				message: D(r)("atrium.widget.failed")
-			}, null, 8, ["message"])) : D(o) ? D(o).length === 0 ? (w(), b("p", I, E(D(r)("impex.widgets.no_failures")), 1)) : (w(), b("ul", L, [(w(!0), b(g, null, T(D(o), (e) => (w(), b("li", {
+				message: D(t)("atrium.widget.failed")
+			}, null, 8, ["message"])) : D(o) ? D(o).length === 0 ? (w(), b("p", I, E(D(t)("impex.widgets.no_failures")), 1)) : (w(), b("ul", L, [(w(!0), b(g, null, T(D(o), (e) => (w(), b("li", {
 				key: e.id,
 				class: "flex items-center justify-between gap-2 py-1.5"
 			}, [S(f, {
-				to: D(i)(e.id),
+				to: D(r)(e.id),
 				class: "truncate font-medium",
 				"data-testid": `impex-failure-${e.id}`
 			}, {
@@ -99,17 +99,17 @@ var A = {
 		data: {},
 		settings: {}
 	},
-	setup(n) {
-		let { t: r } = k(), i = e(), o = _(() => i.data.value?.runs ?? null);
-		return (e, n) => {
+	setup(e) {
+		let { t: n } = k(), r = i(), o = _(() => r.data.value?.runs ?? null);
+		return (e, i) => {
 			let s = l, u = c, d = h;
-			return w(), b("div", B, [D(i).forbidden.value ? (w(), v(s, {
+			return w(), b("div", B, [D(r).forbidden.value ? (w(), v(s, {
 				key: 0,
 				compact: ""
-			})) : D(i).status.value === "error" ? (w(), v(u, {
+			})) : D(r).status.value === "error" ? (w(), v(u, {
 				key: 1,
-				message: D(r)("atrium.widget.failed")
-			}, null, 8, ["message"])) : D(o) ? (w(), b("div", V, [x("p", H, E(D(r)("impex.widgets.active", { count: D(o).active })), 1), x("ul", U, [(w(!0), b(g, null, T(D(t), (e) => (w(), b("li", {
+				message: D(n)("atrium.widget.failed")
+			}, null, 8, ["message"])) : D(o) ? (w(), b("div", V, [x("p", H, E(D(n)("impex.widgets.active", { count: D(o).active })), 1), x("ul", U, [(w(!0), b(g, null, T(D(t), (e) => (w(), b("li", {
 				key: e,
 				class: "flex items-center justify-between gap-2",
 				"data-testid": `impex-run-status-${e}`
@@ -122,114 +122,114 @@ var A = {
 }), q = { "data-testid": "impex-settings" }, J = { class: "grid gap-4 md:grid-cols-3" }, Y = { class: "font-medium" }, ie = /* @__PURE__ */ C({
 	__name: "SettingsPanel",
 	props: { data: {} },
-	setup(e) {
-		let { t } = k(), n = r(async (e) => f(await e.GET("/settings-summary")).data), i = (e) => t("impex.settings.days", { count: e }), a = (e) => t("impex.settings.seconds", { count: e }), c = (e) => t("impex.settings.bytes", { count: e }), l = _(() => {
-			let e = n.data.value;
+	setup(t) {
+		let { t: n } = k(), r = e(async (e) => f(await e.GET("/settings-summary")).data), i = (e) => n("impex.settings.days", { count: e }), a = (e) => n("impex.settings.seconds", { count: e }), c = (e) => n("impex.settings.bytes", { count: e }), l = _(() => {
+			let e = r.data.value;
 			return e ? [
 				{
 					key: "retention",
-					title: t("impex.settings.retention"),
+					title: n("impex.settings.retention"),
 					rows: [
 						{
 							key: "completed_runs_days",
-							label: t("impex.settings.completed_runs"),
+							label: n("impex.settings.completed_runs"),
 							value: i(e.retention.completed_runs_days)
 						},
 						{
 							key: "failed_runs_days",
-							label: t("impex.settings.failed_runs"),
+							label: n("impex.settings.failed_runs"),
 							value: i(e.retention.failed_runs_days)
 						},
 						{
 							key: "messages_days",
-							label: t("impex.settings.messages"),
+							label: n("impex.settings.messages"),
 							value: i(e.retention.messages_days)
 						},
 						{
 							key: "artifacts_days",
-							label: t("impex.settings.artifacts"),
+							label: n("impex.settings.artifacts"),
 							value: i(e.retention.artifacts_days)
 						},
 						{
 							key: "events_days",
-							label: t("impex.settings.events"),
+							label: n("impex.settings.events"),
 							value: i(e.retention.events_days)
 						},
 						{
 							key: "deliveries_days",
-							label: t("impex.settings.deliveries"),
+							label: n("impex.settings.deliveries"),
 							value: i(e.retention.deliveries_days)
 						}
 					]
 				},
 				{
 					key: "limits",
-					title: t("impex.settings.limits"),
+					title: n("impex.settings.limits"),
 					rows: [
 						{
 							key: "max_step_seconds",
-							label: t("impex.settings.max_step"),
+							label: n("impex.settings.max_step"),
 							value: a(e.limits.max_step_seconds)
 						},
 						{
 							key: "resume_margin_seconds",
-							label: t("impex.settings.resume_margin"),
+							label: n("impex.settings.resume_margin"),
 							value: a(e.limits.resume_margin_seconds)
 						},
 						{
 							key: "lease_seconds",
-							label: t("impex.settings.lease"),
+							label: n("impex.settings.lease"),
 							value: a(e.limits.lease_seconds)
 						},
 						{
 							key: "lock_seconds",
-							label: t("impex.settings.lock"),
+							label: n("impex.settings.lock"),
 							value: a(e.limits.lock_seconds)
 						},
 						{
 							key: "max_resumptions",
-							label: t("impex.settings.max_resumptions"),
+							label: n("impex.settings.max_resumptions"),
 							value: String(e.limits.max_resumptions)
 						},
 						{
 							key: "fan_out_max",
-							label: t("impex.settings.fan_out_max"),
+							label: n("impex.settings.fan_out_max"),
 							value: String(e.limits.fan_out_max)
 						},
 						{
 							key: "sync_seconds",
-							label: t("impex.settings.sync"),
+							label: n("impex.settings.sync"),
 							value: a(e.limits.sync_seconds)
 						}
 					]
 				},
 				{
 					key: "artifacts",
-					title: t("impex.settings.artifact_storage"),
+					title: n("impex.settings.artifact_storage"),
 					rows: [
 						{
 							key: "disk",
-							label: t("impex.settings.disk"),
-							value: e.artifacts.disk ?? t("impex.settings.default_disk")
+							label: n("impex.settings.disk"),
+							value: e.artifacts.disk ?? n("impex.settings.default_disk")
 						},
 						{
 							key: "path",
-							label: t("impex.settings.path"),
+							label: n("impex.settings.path"),
 							value: e.artifacts.path
 						},
 						{
 							key: "inline_threshold",
-							label: t("impex.settings.inline_threshold"),
+							label: n("impex.settings.inline_threshold"),
 							value: c(e.artifacts.inline_threshold)
 						},
 						{
 							key: "memo_bytes",
-							label: t("impex.settings.memo"),
+							label: n("impex.settings.memo"),
 							value: c(e.artifacts.memo_bytes)
 						},
 						{
 							key: "preview_bytes",
-							label: t("impex.settings.preview_bytes"),
+							label: n("impex.settings.preview_bytes"),
 							value: c(e.preview_bytes)
 						}
 					]
@@ -237,17 +237,17 @@ var A = {
 			] : [];
 		});
 		return (e, t) => {
-			let r = s, i = te;
+			let n = s, i = te;
 			return w(), b("div", q, [S(o, {
-				error: D(n).error.value,
-				ready: D(n).data.value !== null
+				error: D(r).error.value,
+				ready: D(r).data.value !== null
 			}, {
 				default: O(() => [x("div", J, [(w(!0), b(g, null, T(D(l), (e) => (w(), v(i, {
 					key: e.key,
 					"data-testid": `impex-settings-${e.key}`
 				}, {
 					header: O(() => [x("h3", Y, E(e.title), 1)]),
-					default: O(() => [S(r, { items: e.rows }, null, 8, ["items"])]),
+					default: O(() => [S(n, { items: e.rows }, null, 8, ["items"])]),
 					_: 2
 				}, 1032, ["data-testid"]))), 128))])]),
 				_: 1
@@ -428,7 +428,11 @@ var se = /* @__PURE__ */ C({
 		size: "Size",
 		bytes: "{count} bytes",
 		signature: "Signature",
-		run: "Run",
+		run: "Caused by run",
+		started_run: "Started run",
+		sent_at: "Sent",
+		not_sent: "Not yet",
+		response: "Response",
 		headers: "Headers",
 		body: "Body",
 		empty_body: "No body was kept.",
@@ -463,6 +467,7 @@ var se = /* @__PURE__ */ C({
 		delete: "Delete",
 		delete_confirm: "Delete this channel",
 		flow: "Flow",
+		flow_handler: "Flow picked by",
 		configured_hint: "This channel comes from config. Change it there."
 	},
 	subscriptions: {
@@ -483,8 +488,7 @@ var se = /* @__PURE__ */ C({
 		resume: "Resume",
 		resumed: "The subscription was resumed.",
 		ping: "Ping",
-		ping_succeeded: "The endpoint answered.",
-		ping_failed: "The ping failed: {error}",
+		ping_queued: "Ping queued as message {id}. Open it to see how the endpoint answered.",
 		replay_from: "Replay from event",
 		replay: "Replay",
 		replaying: "The subscription will replay from that event.",
@@ -568,52 +572,52 @@ var se = /* @__PURE__ */ C({
 	{
 		path: "/impex/channels/:name",
 		name: "impex-channels-name",
-		component: () => import("./chunks/_name_-BvDsVPDY.js")
+		component: () => import("./chunks/_name_-BqnOw3We.js")
 	},
 	{
 		path: "/impex/channels/create",
 		name: "impex-channels-create",
-		component: () => import("./chunks/create-CBdknnaf.js")
+		component: () => import("./chunks/create--Obnj7Tu.js")
 	},
 	{
 		path: "/impex/channels",
 		name: "impex-channels",
-		component: () => import("./chunks/channels-DWlf0oGz.js")
+		component: () => import("./chunks/channels-B9Qn-uwt.js")
 	},
 	{
 		path: "/impex/flows",
 		name: "impex-flows",
-		component: () => import("./chunks/flows-CwsmnM7k.js")
+		component: () => import("./chunks/flows-Bgng_LJP.js")
 	},
 	{
 		path: "/impex/messages/:message",
 		name: "impex-messages-message",
-		component: () => import("./chunks/_message_-BixxEtwS.js")
+		component: () => import("./chunks/_message_-CGz-Ps6F.js")
 	},
 	{
 		path: "/impex/messages",
 		name: "impex-messages",
-		component: () => import("./chunks/messages-CzOmL9q3.js")
+		component: () => import("./chunks/messages-DzmaHtUY.js")
 	},
 	{
 		path: "/impex/runs/:run",
 		name: "impex-runs-run",
-		component: () => import("./chunks/_run_-C0UUt8Yf.js")
+		component: () => import("./chunks/_run_-BXfbZGPT.js")
 	},
 	{
 		path: "/impex/runs",
 		name: "impex-runs",
-		component: () => import("./chunks/runs-DPTA73YY.js")
+		component: () => import("./chunks/runs-WmMp8mBr.js")
 	},
 	{
 		path: "/impex/subscriptions/:subscription",
 		name: "impex-subscriptions-subscription",
-		component: () => import("./chunks/_subscription_-D_nh-iq1.js")
+		component: () => import("./chunks/_subscription_-BwUXlX0K.js")
 	},
 	{
 		path: "/impex/subscriptions",
 		name: "impex-subscriptions",
-		component: () => import("./chunks/subscriptions-BkHAmGsw.js")
+		component: () => import("./chunks/subscriptions-Bh0Psg0q.js")
 	}
 ], Z = {
 	"impex.runs": "impex-runs",
@@ -638,7 +642,7 @@ async function Q(e, t) {
 		icon: null,
 		group: null,
 		link: {
-			path: i(e.id),
+			path: r(e.id),
 			external: !1
 		}
 	})) : [];

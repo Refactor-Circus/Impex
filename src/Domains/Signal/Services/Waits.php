@@ -15,6 +15,7 @@ use RefactorCircus\Impex\Domains\Run\Enums\StepPhase;
 use RefactorCircus\Impex\Domains\Run\Enums\StepStatus;
 use RefactorCircus\Impex\Domains\Run\Enums\StepType;
 use RefactorCircus\Impex\Domains\Run\Exceptions\DeadlineExceededException;
+use RefactorCircus\Impex\Domains\Run\Exceptions\StalledStepException;
 use RefactorCircus\Impex\Domains\Run\Models\RunModel;
 use RefactorCircus\Impex\Domains\Run\Models\RunStepModel;
 use RefactorCircus\Impex\Domains\Run\Services\EngineOptions;
@@ -180,9 +181,20 @@ final class Waits
     {
         $step = RunStepModel::query()
             ->where('run_id', $timer->run_id)
-            ->where('phase', StepPhase::Forward)
+            ->where('phase', $timer->phase ?? StepPhase::Forward)
             ->where('sequence', $timer->sequence)
             ->first();
+
+        // A step waiting out a long backoff is run again, not resolved.
+        if ($timer->kind === TimerKind::StepRetry) {
+            $timer->update(['fired_at' => Carbon::now()]);
+
+            if ($step?->run instanceof RunModel && $step->run->status->isActive()) {
+                $this->jobs->step($step->run, $step);
+            }
+
+            return;
+        }
 
         if ($step instanceof RunStepModel && $step->status === StepStatus::Pending) {
             // Skipped, not completed-with-null: the flow has to be able to tell
@@ -208,9 +220,11 @@ final class Waits
     /**
      * Release leases on steps whose invocation never came back.
      *
-     * Released rather than failed: it may have been a killed invocation, and a
-     * resumable step still holds its cursor, so re-dispatching costs one window
-     * of work rather than the whole step.
+     * Released and queued again rather than failed: it may have been a killed
+     * invocation, and a resumable step still holds its cursor, so
+     * re-dispatching costs one window of work rather than the whole step. A
+     * step past its attempts gets one such second chance, then fails, so one
+     * that keeps killing its worker does not run forever.
      *
      * @return int the number reclaimed
      */
@@ -224,17 +238,34 @@ final class Waits
             ->get();
 
         foreach ($steps as $step) {
-            RunStepModel::query()->whereKey($step->getKey())->update([
-                'status' => StepStatus::Pending->value,
-                'lease_token' => null,
-                'leased_until' => null,
-            ]);
+            $spent = $step->attempts - $step->resumptions > $step->max_attempts;
+
+            // Only while still lapsed: the worker may have finished, or
+            // another one claimed the step, since the read above.
+            $released = RunStepModel::query()
+                ->whereKey($step->getKey())
+                ->where('status', StepStatus::Running->value)
+                ->where('leased_until', '<=', Carbon::now())
+                ->update([
+                    'status' => ($spent ? StepStatus::Failed : StepStatus::Pending)->value,
+                    'lease_token' => null,
+                    'leased_until' => null,
+                    'updated_at' => Carbon::now(),
+                    ...($spent ? [
+                        'error' => json_encode(Failure::attempt(StalledStepException::leaseLapsed($step->name), $step->attempts, $step->error)),
+                        'completed_at' => Carbon::now(),
+                    ] : []),
+                ]);
 
             $run = $step->run;
 
-            if ($run instanceof RunModel && $run->status->isActive()) {
-                $this->jobs->drive($run);
+            if ($released === 0 || ! $run instanceof RunModel || ! $run->status->isActive()) {
+                continue;
             }
+
+            // A drive only waits on a pending step, so the step itself is
+            // queued.
+            $spent ? $this->jobs->drive($run) : $this->jobs->step($run, $step);
         }
 
         return $steps->count();

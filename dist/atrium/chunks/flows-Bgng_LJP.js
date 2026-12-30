@@ -1,6 +1,6 @@
 import { t as e } from "./ImpexFlash-0zPnKlOX.js";
 import { t } from "./ImpexState-C2BI291k.js";
-import { S as n, _ as r, h as i, w as a, y as o } from "./shared-_UUfUMm3.js";
+import { C as n, g as r, m as i, v as a, x as o } from "./shared-DZX6gqky.js";
 import { AtriumIntegrationScreen as s, AtriumPageHeader as c, AtriumState as l, integrationData as u } from "@refactor-circus/atrium";
 import { UBadge as d, UButton as f, UForm as p, UInput as m, UTable as h } from "@refactor-circus/atrium/ui";
 import { computed as g, createElementBlock as _, createElementVNode as v, createTextVNode as y, createVNode as b, defineComponent as x, openBlock as S, reactive as C, toDisplayString as w, unref as T, withCtx as E } from "vue";
@@ -13,7 +13,7 @@ var k = {
 }, A = { class: "space-y-4" }, j = ["data-testid"], M = { class: "font-medium" }, N = { class: "font-mono text-xs text-muted" }, P = /* @__PURE__ */ x({
 	__name: "index",
 	setup(x) {
-		let { t: P } = D(), F = O(), I = a(async (e) => u(await e.GET("/flows")).data), L = n(), R = C({}), z = g(() => [
+		let { t: P } = D(), F = O(), I = n(async (e) => u(await e.GET("/flows")).data), L = o(), R = C({}), z = g(() => [
 			{
 				accessorKey: "slug",
 				header: P("impex.flows.slug")
@@ -35,17 +35,17 @@ var k = {
 		async function B(e) {
 			let t = I.client, n = r(R[e] ?? "");
 			if (!t) return;
-			let a = n && "value" in n ? n.value : void 0;
-			if (n && (typeof a != "object" || !a)) {
+			let o = n && "value" in n ? n.value : void 0;
+			if (n && (typeof o != "object" || !o)) {
 				L.invalid("arguments", P("impex.flows.arguments_invalid"));
 				return;
 			}
-			let s = i(a === void 0 ? {} : { arguments: a });
+			let s = i(o === void 0 ? {} : { arguments: o });
 			await L.run(async () => u(await t.POST("/flows/{flow}/runs", {
 				params: { path: { flow: e } },
 				body: s
 			})), async (t) => {
-				R[e] = "", await F.push(o(t.data.id));
+				R[e] = "", await F.push(a(t.data.id));
 			});
 		}
 		return (n, r) => {

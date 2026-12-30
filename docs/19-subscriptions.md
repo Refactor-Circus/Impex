@@ -723,7 +723,7 @@ A subscriber sees and touches only its own subscriptions; another's answers
 | `GET` | `subscriber/subscriptions/{subscription}` | One. |
 | `PATCH` | `subscriber/subscriptions/{subscription}` | Change topics, format, filter, options, endpoint; pause, resume, replay. |
 | `DELETE` | `subscriber/subscriptions/{subscription}` | `204`. |
-| `POST` | `subscriber/subscriptions/{subscription}/ping` | Send a signed, empty ping and report how it went. |
+| `POST` | `subscriber/subscriptions/{subscription}/ping` | Queue a signed, empty ping. `202`. |
 | `POST` | `subscriber/subscriptions/{subscription}/export` | Queue a full export. `202`. |
 | `POST` | `subscriber/subscriptions/{subscription}/rotate-secret` | A new signing secret. |
 | `POST` | `subscriber/subscriptions/{subscription}/subjects` | Add or remove explicit subject keys. |
@@ -818,8 +818,11 @@ POST /impex/subscriber/subscriptions/01JR8K…/ping
 ```
 
 ```json
-{ "data": { "successful": true, "status_code": 200, "duration_ms": 84, "error": null, "message_id": "01JR8M…" } }
+{ "data": { "message_id": "01JR8M…", "run_id": "01JR8M…" } }
 ```
+
+`202`: the ping was accepted and queued, and is retried like any send. The
+message `message_id` names says how the endpoint answered.
 
 A feed-only subscription has nothing to ping and answers `409`.
 

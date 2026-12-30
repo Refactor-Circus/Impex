@@ -1,8 +1,8 @@
-import { t as e } from "./ImpexChannelFields-BefAUWod.js";
+import { t as e } from "./ImpexChannelFields-Cz9UKrnf.js";
 import { t } from "./ImpexFlash-0zPnKlOX.js";
 import { t as n } from "./ImpexState-C2BI291k.js";
-import { t as r } from "./ImpexStatusBadge-0Fh6yTGt.js";
-import { S as i, d as a, h as o, l as s, w as c } from "./shared-_UUfUMm3.js";
+import { t as r } from "./ImpexStatusBadge-0VSSxI_Q.js";
+import { C as i, d as a, l as o, m as s, x as c } from "./shared-DZX6gqky.js";
 import { AtriumDetails as l, AtriumIntegrationScreen as u, AtriumPageHeader as d, integrationData as f } from "@refactor-circus/atrium";
 import { UButton as p, UCard as m, UForm as h } from "@refactor-circus/atrium/ui";
 import { Fragment as g, computed as _, createBlock as v, createCommentVNode as y, createElementBlock as b, createElementVNode as x, createTextVNode as S, createVNode as C, defineComponent as w, openBlock as T, reactive as E, ref as D, toDisplayString as O, unref as k, watch as A, withCtx as j } from "vue";
@@ -21,7 +21,7 @@ var F = {
 }, V = { class: "mt-2 text-sm text-muted" }, H = /* @__PURE__ */ w({
 	__name: "[name]",
 	setup(w) {
-		let { t: H } = M(), U = N(), W = P(), G = _(() => String(U.params.name ?? "")), K = c(async (e) => f(await e.GET("/channels/{name}", { params: { path: { name: G.value } } })).data, G), q = i(), J = E(a()), Y = D(!1), X = _(() => {
+		let { t: H } = M(), U = N(), W = P(), G = _(() => String(U.params.name ?? "")), K = i(async (e) => f(await e.GET("/channels/{name}", { params: { path: { name: G.value } } })).data, G), q = c(), J = E(a()), Y = D(!1), X = _(() => {
 			let e = K.data.value;
 			return e ? [
 				{
@@ -43,6 +43,12 @@ var F = {
 					label: H("impex.channel.flow"),
 					value: e.flow
 				}] : [],
+				...e.flow_handler ? [{
+					key: "flow_handler",
+					label: H("impex.channel.flow_handler"),
+					value: e.flow_handler,
+					mono: !0
+				}] : [],
 				{
 					key: "source",
 					label: H("impex.channels.source"),
@@ -54,13 +60,13 @@ var F = {
 			e && Object.assign(J, a(e));
 		});
 		async function Z() {
-			let e = K.client, t = s(J);
+			let e = K.client, t = o(J);
 			if (!e) return;
 			if (t === null) {
 				q.invalid("options", H("impex.channel.options_invalid"));
 				return;
 			}
-			let n = o(t);
+			let n = s(t);
 			await q.run(async () => f(await e.PATCH("/channels/{channel}", {
 				params: { path: { channel: G.value } },
 				body: n

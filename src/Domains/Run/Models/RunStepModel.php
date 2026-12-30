@@ -33,6 +33,7 @@ use RefactorCircus\Keystone\Models\Concerns\DispatchesModelEvents;
  * @property bool $undone
  * @property int $attempts
  * @property int $max_attempts
+ * @property list<int>|null $backoff
  * @property array<string, mixed>|null $cursor
  * @property int $resumptions
  * @property string|null $lease_token
@@ -74,6 +75,7 @@ final class RunStepModel extends Model
         'undone',
         'attempts',
         'max_attempts',
+        'backoff',
         'cursor',
         'resumptions',
         'lease_token',
@@ -103,6 +105,17 @@ final class RunStepModel extends Model
     }
 
     /**
+     * How long to wait before the next attempt, in seconds, when the step
+     * sets its own waits.
+     */
+    public function backoffSeconds(): ?int
+    {
+        $waits = $this->backoff ?? [];
+
+        return $waits === [] ? null : $waits[min(max(1, $this->attempts), count($waits)) - 1];
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
@@ -119,6 +132,7 @@ final class RunStepModel extends Model
             'undone' => 'boolean',
             'attempts' => 'integer',
             'max_attempts' => 'integer',
+            'backoff' => 'array',
             'cursor' => 'array',
             'resumptions' => 'integer',
             'undoes_sequence' => 'integer',

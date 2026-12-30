@@ -1,13 +1,13 @@
 import { t as e } from "./ImpexFlash-0zPnKlOX.js";
 import { t } from "./ImpexState-C2BI291k.js";
-import { S as n, g as r, p as i, w as a, y as o } from "./shared-_UUfUMm3.js";
+import { C as n, h as r, p as i, v as a, x as o } from "./shared-DZX6gqky.js";
 import { AtriumDetails as s, AtriumIntegrationScreen as c, AtriumPageHeader as l, integrationData as u } from "@refactor-circus/atrium";
-import { UAlert as ee, UBadge as d, UButton as f, UCard as p, UFormField as m, UInput as h, ULink as te, USwitch as g, UTable as _, UTextarea as v } from "@refactor-circus/atrium/ui";
-import { Fragment as y, computed as b, createBlock as x, createCommentVNode as S, createElementBlock as C, createElementVNode as w, createSlots as T, createTextVNode as E, createVNode as D, defineComponent as O, isRef as ne, markRaw as k, mergeModels as A, normalizeClass as j, openBlock as M, reactive as N, ref as P, renderList as F, resolveComponent as re, toDisplayString as I, toRaw as L, unref as R, useModel as z, vShow as ie, watch as ae, withCtx as B, withDirectives as oe } from "vue";
-import { useI18n as V } from "vue-i18n";
-import { useRoute as se } from "vue-router";
+import { UAlert as d, UBadge as f, UButton as p, UCard as m, UFormField as h, UInput as g, ULink as ee, USwitch as _, UTable as v, UTextarea as y } from "@refactor-circus/atrium/ui";
+import { Fragment as b, computed as x, createBlock as S, createCommentVNode as C, createElementBlock as w, createElementVNode as T, createSlots as E, createTextVNode as D, createVNode as O, defineComponent as k, isRef as te, markRaw as A, mergeModels as j, normalizeClass as M, openBlock as N, reactive as P, ref as F, renderList as I, resolveComponent as ne, toDisplayString as L, toRaw as R, unref as z, useModel as B, vShow as re, watch as ie, withCtx as V, withDirectives as ae } from "vue";
+import { useI18n as H } from "vue-i18n";
+import { useRoute as oe } from "vue-router";
 // src/components/editor/jsonDocument.ts
-var H = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/, U = class {
+var U = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/, W = class {
 	text;
 	at = 0;
 	constructor(e) {
@@ -96,7 +96,7 @@ var H = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/, U = class {
 		};
 	}
 };
-function ce(e) {
+function se(e) {
 	let t = e.includes("\r\n") ? "\r\n" : "\n", n = /^\s*/.exec(e)[0], r = /\s*$/.exec(e)[0], i = e.trim(), a = /[\r\n]/.test(i), o = /"\s*(:[ \t]*)/.exec(i)?.[1] ?? (a ? ": " : ":");
 	return a ? {
 		indent: /\r?\n([ \t]+)\S/.exec(i)?.[1] ?? "  ",
@@ -114,37 +114,37 @@ function ce(e) {
 		trailing: r
 	};
 }
-function W(e) {
+function G(e) {
 	try {
 		return {
 			source: e,
-			style: ce(e),
-			root: new U(e).document()
+			style: se(e),
+			root: new W(e).document()
 		};
 	} catch {
 		return null;
 	}
 }
-function G(e, t) {
+function K(e, t) {
 	return t && e.raw !== void 0 && JSON.parse(e.raw) === e.value ? e.raw : JSON.stringify(e.value);
 }
-function le(e, t) {
+function ce(e, t) {
 	return t && e.rawKey !== void 0 && JSON.parse(e.rawKey) === e.key ? e.rawKey : JSON.stringify(e.key);
 }
-function K(e, t, n, r) {
+function q(e, t, n, r) {
 	switch (e.kind) {
-		case "string": return G(e, r);
+		case "string": return K(e, r);
 		case "number": return e.raw;
 		case "boolean": return e.value ? "true" : "false";
 		case "null": return "null";
 	}
-	let i = e.kind === "object" ? e.entries.map((e) => `${le(e, r)}${t.colon}${K(e.value, t, n + 1, r)}`) : e.items.map((e) => K(e, t, n + 1, r)), [a, o] = e.kind === "object" ? ["{", "}"] : ["[", "]"];
+	let i = e.kind === "object" ? e.entries.map((e) => `${ce(e, r)}${t.colon}${q(e.value, t, n + 1, r)}`) : e.items.map((e) => q(e, t, n + 1, r)), [a, o] = e.kind === "object" ? ["{", "}"] : ["[", "]"];
 	if (i.length === 0) return a + o;
 	if (t.indent === null) return a + i.join(t.comma) + o;
 	let s = t.eol + t.indent.repeat(n + 1);
 	return a + s + i.join(`,${s}`) + t.eol + t.indent.repeat(n) + o;
 }
-var ue = {
+var le = {
 	indent: null,
 	colon: ":",
 	comma: ",",
@@ -152,28 +152,28 @@ var ue = {
 	leading: "",
 	trailing: ""
 };
-function q(e) {
-	return K(e, ue, 0, !1);
-}
-function de(e, t) {
-	let n = t ?? W(e.source)?.root;
-	return n !== void 0 && q(n) === q(e.root) ? e.source : e.style.leading + K(e.root, e.style, 0, !0) + e.style.trailing;
-}
 function J(e) {
+	return q(e, le, 0, !1);
+}
+function ue(e, t) {
+	let n = t ?? G(e.source)?.root;
+	return n !== void 0 && J(n) === J(e.root) ? e.source : e.style.leading + q(e.root, e.style, 0, !0) + e.style.trailing;
+}
+function Y(e) {
 	return e.kind !== "object" && e.kind !== "array";
 }
-function fe(e) {
+function de(e) {
 	return e.kind === "array" && e.items.length > 0 && e.items.every((e) => e.kind === "object");
 }
-function pe(e) {
+function fe(e) {
 	let t = [];
 	for (let n of e) if (n.kind === "object") for (let e of n.entries) t.includes(e.key) || t.push(e.key);
 	return t;
 }
-function Y(e, t) {
+function X(e, t) {
 	return e.kind === "object" ? e.entries.find((e) => e.key === t) : void 0;
 }
-function X(e) {
+function Z(e) {
 	switch (e?.kind) {
 		case "number": return {
 			kind: "number",
@@ -188,7 +188,7 @@ function X(e) {
 			kind: "object",
 			entries: e.entries.map((e) => ({
 				key: e.key,
-				value: X(e.value)
+				value: Z(e.value)
 			}))
 		};
 		case "array": return {
@@ -201,29 +201,29 @@ function X(e) {
 		};
 	}
 }
-function me(e) {
+function pe(e) {
 	return {
 		kind: "object",
-		entries: pe(e).map((t) => ({
+		entries: fe(e).map((t) => ({
 			key: t,
-			value: X(e.map((e) => Y(e, t)?.value).find((e) => e !== void 0))
+			value: Z(e.map((e) => X(e, t)?.value).find((e) => e !== void 0))
 		}))
 	};
 }
-function Z(e) {
-	return 1 + (e.kind === "object" ? e.entries.reduce((e, t) => e + Z(t.value), 0) : e.kind === "array" ? e.items.reduce((e, t) => e + Z(t), 0) : 0);
+function Q(e) {
+	return 1 + (e.kind === "object" ? e.entries.reduce((e, t) => e + Q(t.value), 0) : e.kind === "array" ? e.items.reduce((e, t) => e + Q(t), 0) : 0);
 }
-function he(e, t, n) {
+function me(e, t, n) {
 	let r = t + n;
 	if (t < 0 || t >= e.length || r < 0 || r >= e.length) return;
 	let [i] = e.splice(t, 1);
 	e.splice(r, 0, i);
 }
 // src/components/editor/ImpexJsonScalar.vue?vue&type=script&setup=true&lang.ts
-var ge = { class: "min-w-0" }, _e = {
+var he = { class: "min-w-0" }, ge = {
 	key: 0,
 	class: "mt-1 text-xs text-error"
-}, Q = /* @__PURE__ */ O({
+}, _e = /* @__PURE__ */ k({
 	__name: "ImpexJsonScalar",
 	props: {
 		node: {},
@@ -231,7 +231,7 @@ var ge = { class: "min-w-0" }, _e = {
 		testid: {}
 	},
 	setup(e) {
-		let t = e, { t: n } = V(), r = b(() => t.node.kind === "number" && !H.test(t.node.raw));
+		let t = e, { t: n } = H(), r = x(() => t.node.kind === "number" && !U.test(t.node.raw));
 		function i(e) {
 			t.node.kind === "string" && (t.node.value = String(e ?? ""));
 		}
@@ -242,8 +242,8 @@ var ge = { class: "min-w-0" }, _e = {
 			t.node.kind === "boolean" && (t.node.value = e === !0);
 		}
 		return (t, s) => {
-			let c = v, l = h, u = g, ee = d;
-			return M(), C("div", ge, [e.node.kind === "string" && /[\r\n]/.test(e.node.value) ? (M(), x(c, {
+			let c = y, l = g, u = _, d = f;
+			return N(), w("div", he, [e.node.kind === "string" && /[\r\n]/.test(e.node.value) ? (N(), S(c, {
 				key: 0,
 				"model-value": e.node.value,
 				autoresize: "",
@@ -256,7 +256,7 @@ var ge = { class: "min-w-0" }, _e = {
 				"model-value",
 				"aria-label",
 				"data-testid"
-			])) : e.node.kind === "string" ? (M(), x(l, {
+			])) : e.node.kind === "string" ? (N(), S(l, {
 				key: 1,
 				"model-value": e.node.value,
 				class: "w-full",
@@ -267,13 +267,13 @@ var ge = { class: "min-w-0" }, _e = {
 				"model-value",
 				"aria-label",
 				"data-testid"
-			])) : e.node.kind === "number" ? (M(), C(y, { key: 2 }, [D(l, {
+			])) : e.node.kind === "number" ? (N(), w(b, { key: 2 }, [O(l, {
 				"model-value": e.node.raw,
 				inputmode: "decimal",
 				class: "w-full",
-				color: R(r) ? "error" : void 0,
+				color: z(r) ? "error" : void 0,
 				"aria-label": e.label,
-				"aria-invalid": R(r),
+				"aria-invalid": z(r),
 				"data-testid": e.testid,
 				"onUpdate:modelValue": a
 			}, null, 8, [
@@ -282,7 +282,7 @@ var ge = { class: "min-w-0" }, _e = {
 				"aria-label",
 				"aria-invalid",
 				"data-testid"
-			]), R(r) ? (M(), C("p", _e, I(R(n)("impex.editor.not_a_number")), 1)) : S("", !0)], 64)) : e.node.kind === "boolean" ? (M(), x(u, {
+			]), z(r) ? (N(), w("p", ge, L(z(n)("impex.editor.not_a_number")), 1)) : C("", !0)], 64)) : e.node.kind === "boolean" ? (N(), S(u, {
 				key: 3,
 				"model-value": e.node.value,
 				label: e.node.value ? "true" : "false",
@@ -294,126 +294,126 @@ var ge = { class: "min-w-0" }, _e = {
 				"label",
 				"aria-label",
 				"data-testid"
-			])) : (M(), x(ee, {
+			])) : (N(), S(d, {
 				key: 4,
 				color: "neutral",
 				variant: "subtle",
 				class: "font-mono",
 				"data-testid": e.testid
 			}, {
-				default: B(() => [...s[0] ||= [E("null", -1)]]),
+				default: V(() => [...s[0] ||= [D("null", -1)]]),
 				_: 1
 			}, 8, ["data-testid"]))]);
 		};
 	}
-}), ve = ["data-testid"], ye = { class: "flex gap-1" }, be = ["aria-label", "data-testid"], xe = { class: "flex items-center justify-between gap-2" }, Se = { class: "text-sm font-medium" }, Ce = /* @__PURE__ */ O({
+}), ve = ["data-testid"], ye = { class: "flex gap-1" }, be = ["aria-label", "data-testid"], xe = { class: "flex items-center justify-between gap-2" }, Se = { class: "text-sm font-medium" }, Ce = /* @__PURE__ */ k({
 	__name: "ImpexJsonTable",
 	props: {
 		node: {},
 		path: {}
 	},
 	setup(e) {
-		let t = e, { t: n } = V(), r = b(() => pe(t.node.items)), i = b(() => [...r.value.map((e, t) => ({
+		let t = e, { t: n } = H(), r = x(() => fe(t.node.items)), i = x(() => [...r.value.map((e, t) => ({
 			id: `c${t}`,
 			header: e
 		})), {
 			id: "actions",
 			header: n("impex.editor.row_actions")
-		}]), a = b(() => [...t.node.items]), o = P(null), s = b(() => `impex-json-${(t.path || "root").replace(/\s+/g, "-")}`);
+		}]), a = x(() => [...t.node.items]), o = F(null), s = x(() => `impex-json-${(t.path || "root").replace(/\s+/g, "-")}`);
 		function c(e, n) {
 			let r = t.node.items[e];
-			return r === void 0 ? void 0 : Y(r, n)?.value;
+			return r === void 0 ? void 0 : X(r, n)?.value;
 		}
 		function l(e, t) {
 			let n = c(e, t);
-			return n !== void 0 && J(n) ? n : void 0;
+			return n !== void 0 && Y(n) ? n : void 0;
 		}
 		function u(e, t) {
 			let r = c(e, t);
 			return r?.kind === "array" ? n("impex.editor.items", { count: r.items.length }) : n("impex.editor.fields", { count: r?.kind === "object" ? r.entries.length : 0 });
 		}
-		function ee(e, t) {
+		function d(e, t) {
 			return n("impex.editor.cell", {
 				row: e + 1,
 				column: t
 			});
 		}
-		function d(e, n) {
-			let r = t.node.items[e], i = t.node.items.map((e) => Y(e, n)?.value).find((e) => e !== void 0);
+		function f(e, n) {
+			let r = t.node.items[e], i = t.node.items.map((e) => X(e, n)?.value).find((e) => e !== void 0);
 			r?.kind === "object" && r.entries.push({
 				key: n,
-				value: X(i)
+				value: Z(i)
 			});
 		}
-		function p(e, t) {
+		function m(e, t) {
 			o.value = {
 				row: e,
 				key: t
 			};
 		}
-		function m() {
+		function h() {
 			o.value = null;
 		}
-		function h() {
-			t.node.items.push(me(t.node.items));
+		function g() {
+			t.node.items.push(pe(t.node.items));
 		}
-		function te(e) {
+		function ee(e) {
 			o.value = null, t.node.items.splice(e, 1);
 		}
-		function g(e, n) {
-			o.value = null, he(t.node.items, e, n);
+		function _(e, n) {
+			o.value = null, me(t.node.items, e, n);
 		}
-		let v = b(() => o.value === null ? void 0 : c(o.value.row, o.value.key));
-		return (t, y) => {
-			let b = f, O = _;
-			return M(), C("div", {
+		let y = x(() => o.value === null ? void 0 : c(o.value.row, o.value.key));
+		return (t, b) => {
+			let x = p, k = v;
+			return N(), w("div", {
 				class: "space-y-2",
-				"data-testid": `${R(s)}-table`
+				"data-testid": `${z(s)}-table`
 			}, [
-				D(O, {
-					data: R(a),
-					columns: R(i),
+				O(k, {
+					data: z(a),
+					columns: z(i),
 					class: "rounded-md border border-default"
-				}, T({
-					"actions-cell": B(({ row: t }) => [w("div", ye, [
-						D(b, {
+				}, E({
+					"actions-cell": V(({ row: t }) => [T("div", ye, [
+						O(x, {
 							size: "xs",
 							variant: "ghost",
 							color: "neutral",
 							icon: "i-lucide-arrow-up",
 							disabled: t.index === 0,
-							"aria-label": R(n)("impex.editor.move_row_up", { row: t.index + 1 }),
-							"data-testid": `${R(s)}-${t.index + 1}-up`,
-							onClick: (e) => g(t.index, -1)
+							"aria-label": z(n)("impex.editor.move_row_up", { row: t.index + 1 }),
+							"data-testid": `${z(s)}-${t.index + 1}-up`,
+							onClick: (e) => _(t.index, -1)
 						}, null, 8, [
 							"disabled",
 							"aria-label",
 							"data-testid",
 							"onClick"
 						]),
-						D(b, {
+						O(x, {
 							size: "xs",
 							variant: "ghost",
 							color: "neutral",
 							icon: "i-lucide-arrow-down",
 							disabled: t.index === e.node.items.length - 1,
-							"aria-label": R(n)("impex.editor.move_row_down", { row: t.index + 1 }),
-							"data-testid": `${R(s)}-${t.index + 1}-down`,
-							onClick: (e) => g(t.index, 1)
+							"aria-label": z(n)("impex.editor.move_row_down", { row: t.index + 1 }),
+							"data-testid": `${z(s)}-${t.index + 1}-down`,
+							onClick: (e) => _(t.index, 1)
 						}, null, 8, [
 							"disabled",
 							"aria-label",
 							"data-testid",
 							"onClick"
 						]),
-						D(b, {
+						O(x, {
 							size: "xs",
 							variant: "ghost",
 							color: "error",
 							icon: "i-lucide-trash-2",
-							"aria-label": R(n)("impex.editor.delete_row", { row: t.index + 1 }),
-							"data-testid": `${R(s)}-${t.index + 1}-delete`,
-							onClick: (e) => te(t.index)
+							"aria-label": z(n)("impex.editor.delete_row", { row: t.index + 1 }),
+							"data-testid": `${z(s)}-${t.index + 1}-delete`,
+							onClick: (e) => ee(t.index)
 						}, null, 8, [
 							"aria-label",
 							"data-testid",
@@ -421,87 +421,87 @@ var ge = { class: "min-w-0" }, _e = {
 						])
 					])]),
 					_: 2
-				}, [F(R(r), (e, t) => ({
+				}, [I(z(r), (e, t) => ({
 					name: `c${t}-cell`,
-					fn: B(({ row: t }) => [l(t.index, e) ? (M(), x(Q, {
+					fn: V(({ row: t }) => [l(t.index, e) ? (N(), S(_e, {
 						key: 0,
 						node: l(t.index, e),
-						label: ee(t.index, e),
-						testid: `${R(s)}-${t.index + 1}-${e}`
+						label: d(t.index, e),
+						testid: `${z(s)}-${t.index + 1}-${e}`
 					}, null, 8, [
 						"node",
 						"label",
 						"testid"
-					])) : c(t.index, e) ? (M(), x(b, {
+					])) : c(t.index, e) ? (N(), S(x, {
 						key: 1,
 						size: "xs",
 						variant: "outline",
 						icon: "i-lucide-pencil",
-						"aria-label": R(n)("impex.editor.open_cell", {
+						"aria-label": z(n)("impex.editor.open_cell", {
 							row: t.index + 1,
 							column: e
 						}),
-						"data-testid": `${R(s)}-${t.index + 1}-${e}-open`,
-						onClick: (n) => p(t.index, e)
+						"data-testid": `${z(s)}-${t.index + 1}-${e}-open`,
+						onClick: (n) => m(t.index, e)
 					}, {
-						default: B(() => [E(I(u(t.index, e)), 1)]),
+						default: V(() => [D(L(u(t.index, e)), 1)]),
 						_: 2
 					}, 1032, [
 						"aria-label",
 						"data-testid",
 						"onClick"
-					])) : (M(), x(b, {
+					])) : (N(), S(x, {
 						key: 2,
 						size: "xs",
 						variant: "ghost",
 						color: "neutral",
 						icon: "i-lucide-plus",
-						"aria-label": R(n)("impex.editor.add_cell", {
+						"aria-label": z(n)("impex.editor.add_cell", {
 							row: t.index + 1,
 							column: e
 						}),
-						"data-testid": `${R(s)}-${t.index + 1}-${e}-add`,
-						onClick: (n) => d(t.index, e)
+						"data-testid": `${z(s)}-${t.index + 1}-${e}-add`,
+						onClick: (n) => f(t.index, e)
 					}, null, 8, [
 						"aria-label",
 						"data-testid",
 						"onClick"
 					]))])
 				}))]), 1032, ["data", "columns"]),
-				D(b, {
+				O(x, {
 					size: "xs",
 					variant: "outline",
 					icon: "i-lucide-plus",
-					"data-testid": `${R(s)}-add`,
-					onClick: h
+					"data-testid": `${z(s)}-add`,
+					onClick: g
 				}, {
-					default: B(() => [E(I(R(n)("impex.editor.add_row")), 1)]),
+					default: V(() => [D(L(z(n)("impex.editor.add_row")), 1)]),
 					_: 1
 				}, 8, ["data-testid"]),
-				R(o) && R(v) ? (M(), C("section", {
+				z(o) && z(y) ? (N(), w("section", {
 					key: 0,
 					class: "space-y-3 rounded-md border border-default p-3",
-					"aria-label": R(n)("impex.editor.nested_title", {
-						row: R(o).row + 1,
-						column: R(o).key
+					"aria-label": z(n)("impex.editor.nested_title", {
+						row: z(o).row + 1,
+						column: z(o).key
 					}),
-					"data-testid": `${R(s)}-nested`
-				}, [w("div", xe, [w("h3", Se, I(R(n)("impex.editor.nested_title", {
-					row: R(o).row + 1,
-					column: R(o).key
-				})), 1), D(b, {
+					"data-testid": `${z(s)}-nested`
+				}, [T("div", xe, [T("h3", Se, L(z(n)("impex.editor.nested_title", {
+					row: z(o).row + 1,
+					column: z(o).key
+				})), 1), O(x, {
 					size: "xs",
 					variant: "ghost",
 					icon: "i-lucide-x",
-					"data-testid": `${R(s)}-nested-close`,
-					onClick: m
+					"data-testid": `${z(s)}-nested-close`,
+					onClick: h
 				}, {
-					default: B(() => [E(I(R(n)("impex.editor.close")), 1)]),
+					default: V(() => [D(L(z(n)("impex.editor.close")), 1)]),
 					_: 1
-				}, 8, ["data-testid"])]), D(Me, {
-					node: R(v),
-					path: `${e.path}${e.path === "" ? "" : " "}row ${R(o).row + 1} ${R(o).key}`
-				}, null, 8, ["node", "path"])], 8, be)) : S("", !0)
+				}, 8, ["data-testid"])]), O(Me, {
+					node: z(y),
+					path: `${e.path}${e.path === "" ? "" : " "}row ${z(o).row + 1} ${z(o).key}`
+				}, null, 8, ["node", "path"])], 8, be)) : C("", !0)
 			], 8, ve);
 		};
 	}
@@ -517,14 +517,14 @@ var ge = { class: "min-w-0" }, _e = {
 }, ke = ["data-testid"], Ae = {
 	key: 0,
 	class: "text-sm text-muted"
-}, je = { class: "w-8 shrink-0 pt-1.5 text-right text-xs text-muted" }, Me = /* @__PURE__ */ O({
+}, je = { class: "w-8 shrink-0 pt-1.5 text-right text-xs text-muted" }, Me = /* @__PURE__ */ k({
 	__name: "ImpexJsonNode",
 	props: {
 		node: {},
 		path: {}
 	},
 	setup(e) {
-		let t = e, { t: n } = V(), r = N(/* @__PURE__ */ new Set());
+		let t = e, { t: n } = H(), r = P(/* @__PURE__ */ new Set());
 		function i(e) {
 			return t.path === "" ? e : `${t.path}.${e}`;
 		}
@@ -535,38 +535,38 @@ var ge = { class: "min-w-0" }, _e = {
 			r.has(e) ? r.delete(e) : r.add(e);
 		}
 		function s() {
-			t.node.kind === "array" && t.node.items.push(X(t.node.items[0]));
+			t.node.kind === "array" && t.node.items.push(Z(t.node.items[0]));
 		}
 		function c(e) {
 			t.node.kind === "array" && t.node.items.splice(e, 1);
 		}
 		function l(e, n) {
-			t.node.kind === "array" && he(t.node.items, e, n);
+			t.node.kind === "array" && me(t.node.items, e, n);
 		}
 		function u(e) {
 			return `impex-json-${e.replace(/\s+/g, "-")}`;
 		}
-		return (t, ee) => {
-			let d = m, p = f, h = re("ImpexJsonNode", !0);
-			return R(J)(e.node) ? (M(), x(Q, {
+		return (t, d) => {
+			let f = h, m = p, g = ne("ImpexJsonNode", !0);
+			return z(Y)(e.node) ? (N(), S(_e, {
 				key: 0,
 				node: e.node,
-				label: e.path || R(n)("impex.editor.value"),
+				label: e.path || z(n)("impex.editor.value"),
 				testid: u(e.path || "value")
 			}, null, 8, [
 				"node",
 				"label",
 				"testid"
-			])) : e.node.kind === "object" ? (M(), C("div", {
+			])) : e.node.kind === "object" ? (N(), w("div", {
 				key: 1,
 				class: "space-y-3",
 				"data-testid": u(e.path || "root")
-			}, [e.node.entries.length === 0 ? (M(), C("p", Te, I(R(n)("impex.editor.empty_object")), 1)) : S("", !0), (M(!0), C(y, null, F(e.node.entries, (e) => (M(), C("div", { key: e.key }, [R(J)(e.value) ? (M(), x(d, {
+			}, [e.node.entries.length === 0 ? (N(), w("p", Te, L(z(n)("impex.editor.empty_object")), 1)) : C("", !0), (N(!0), w(b, null, I(e.node.entries, (e) => (N(), w("div", { key: e.key }, [z(Y)(e.value) ? (N(), S(f, {
 				key: 0,
 				label: e.key,
 				name: i(e.key)
 			}, {
-				default: B(() => [D(Q, {
+				default: V(() => [O(_e, {
 					node: e.value,
 					label: i(e.key),
 					testid: u(i(e.key))
@@ -576,52 +576,52 @@ var ge = { class: "min-w-0" }, _e = {
 					"testid"
 				])]),
 				_: 2
-			}, 1032, ["label", "name"])) : (M(), C("section", Ee, [D(p, {
+			}, 1032, ["label", "name"])) : (N(), w("section", Ee, [O(m, {
 				variant: "ghost",
 				color: "neutral",
 				block: "",
 				class: "justify-start font-medium",
-				icon: R(r).has(i(e.key)) ? "i-lucide-chevron-right" : "i-lucide-chevron-down",
-				"aria-expanded": !R(r).has(i(e.key)),
+				icon: z(r).has(i(e.key)) ? "i-lucide-chevron-right" : "i-lucide-chevron-down",
+				"aria-expanded": !z(r).has(i(e.key)),
 				"data-testid": `${u(i(e.key))}-toggle`,
 				onClick: (t) => o(i(e.key))
 			}, {
-				default: B(() => [E(I(e.key) + " ", 1), w("span", De, I(e.value.kind === "array" ? R(n)("impex.editor.items", { count: e.value.items.length }) : R(n)("impex.editor.fields", { count: e.value.kind === "object" ? e.value.entries.length : 0 })), 1)]),
+				default: V(() => [D(L(e.key) + " ", 1), T("span", De, L(e.value.kind === "array" ? z(n)("impex.editor.items", { count: e.value.items.length }) : z(n)("impex.editor.fields", { count: e.value.kind === "object" ? e.value.entries.length : 0 })), 1)]),
 				_: 2
 			}, 1032, [
 				"icon",
 				"aria-expanded",
 				"data-testid",
 				"onClick"
-			]), R(r).has(i(e.key)) ? S("", !0) : (M(), C("div", Oe, [D(h, {
+			]), z(r).has(i(e.key)) ? C("", !0) : (N(), w("div", Oe, [O(g, {
 				node: e.value,
 				path: i(e.key)
-			}, null, 8, ["node", "path"])]))]))]))), 128))], 8, we)) : e.node.kind === "array" && R(fe)(e.node) ? (M(), x(Ce, {
+			}, null, 8, ["node", "path"])]))]))]))), 128))], 8, we)) : e.node.kind === "array" && z(de)(e.node) ? (N(), S(Ce, {
 				key: 2,
 				node: e.node,
 				path: e.path
-			}, null, 8, ["node", "path"])) : e.node.kind === "array" ? (M(), C("div", {
+			}, null, 8, ["node", "path"])) : e.node.kind === "array" ? (N(), w("div", {
 				key: 3,
 				class: "space-y-2",
 				"data-testid": u(e.path || "root")
 			}, [
-				e.node.items.length === 0 ? (M(), C("p", Ae, I(R(n)("impex.editor.empty_list")), 1)) : S("", !0),
-				(M(!0), C(y, null, F(e.node.items, (t, r) => (M(), C("div", {
+				e.node.items.length === 0 ? (N(), w("p", Ae, L(z(n)("impex.editor.empty_list")), 1)) : C("", !0),
+				(N(!0), w(b, null, I(e.node.items, (t, r) => (N(), w("div", {
 					key: r,
 					class: "flex items-start gap-2"
 				}, [
-					w("span", je, I(r + 1), 1),
-					w("div", { class: j(["min-w-0 flex-1", R(J)(t) ? "" : "rounded-md border border-default p-3"]) }, [D(h, {
+					T("span", je, L(r + 1), 1),
+					T("div", { class: M(["min-w-0 flex-1", z(Y)(t) ? "" : "rounded-md border border-default p-3"]) }, [O(g, {
 						node: t,
 						path: a(r)
 					}, null, 8, ["node", "path"])], 2),
-					D(p, {
+					O(m, {
 						size: "xs",
 						variant: "ghost",
 						color: "neutral",
 						icon: "i-lucide-arrow-up",
 						disabled: r === 0,
-						"aria-label": R(n)("impex.editor.move_item_up", { number: r + 1 }),
+						"aria-label": z(n)("impex.editor.move_item_up", { number: r + 1 }),
 						"data-testid": `${u(a(r))}-up`,
 						onClick: (e) => l(r, -1)
 					}, null, 8, [
@@ -630,13 +630,13 @@ var ge = { class: "min-w-0" }, _e = {
 						"data-testid",
 						"onClick"
 					]),
-					D(p, {
+					O(m, {
 						size: "xs",
 						variant: "ghost",
 						color: "neutral",
 						icon: "i-lucide-arrow-down",
 						disabled: r === e.node.items.length - 1,
-						"aria-label": R(n)("impex.editor.move_item_down", { number: r + 1 }),
+						"aria-label": z(n)("impex.editor.move_item_down", { number: r + 1 }),
 						"data-testid": `${u(a(r))}-down`,
 						onClick: (e) => l(r, 1)
 					}, null, 8, [
@@ -645,12 +645,12 @@ var ge = { class: "min-w-0" }, _e = {
 						"data-testid",
 						"onClick"
 					]),
-					D(p, {
+					O(m, {
 						size: "xs",
 						variant: "ghost",
 						color: "error",
 						icon: "i-lucide-trash-2",
-						"aria-label": R(n)("impex.editor.remove_item", { number: r + 1 }),
+						"aria-label": z(n)("impex.editor.remove_item", { number: r + 1 }),
 						"data-testid": `${u(a(r))}-remove`,
 						onClick: (e) => c(r)
 					}, null, 8, [
@@ -659,17 +659,17 @@ var ge = { class: "min-w-0" }, _e = {
 						"onClick"
 					])
 				]))), 128)),
-				D(p, {
+				O(m, {
 					size: "xs",
 					variant: "outline",
 					icon: "i-lucide-plus",
 					"data-testid": `${u(e.path || "root")}-add`,
 					onClick: s
 				}, {
-					default: B(() => [E(I(R(n)("impex.editor.add_item")), 1)]),
+					default: V(() => [D(L(z(n)("impex.editor.add_item")), 1)]),
 					_: 1
 				}, 8, ["data-testid"])
-			], 8, ke)) : S("", !0);
+			], 8, ke)) : C("", !0);
 		};
 	}
 }), Ne = {
@@ -678,29 +678,29 @@ var ge = { class: "min-w-0" }, _e = {
 }, Pe = { class: "text-sm text-muted" }, Fe = {
 	class: "max-h-[40rem] overflow-auto",
 	"data-testid": "impex-json-form"
-}, Ie = /* @__PURE__ */ O({
+}, Ie = /* @__PURE__ */ k({
 	__name: "ImpexBodyEditor",
-	props: /*@__PURE__*/ A({ document: {} }, {
+	props: /*@__PURE__*/ j({ document: {} }, {
 		modelValue: { required: !0 },
 		modelModifiers: {}
 	}),
 	emits: ["update:modelValue"],
 	setup(e) {
-		let t = e, n = z(e, "modelValue"), { t: r } = V(), i = P(structuredClone(L(t.document))), a = k(structuredClone(L(t.document)).root);
-		return ae(i, (e) => {
-			n.value = de(e, a);
-		}, { deep: !0 }), (e, t) => (M(), C("div", Ne, [w("p", Pe, I(R(r)("impex.editor.json_hint")), 1), w("div", Fe, [D(Me, {
-			node: R(i).root,
+		let t = e, n = B(e, "modelValue"), { t: r } = H(), i = F(structuredClone(R(t.document))), a = A(structuredClone(R(t.document)).root);
+		return ie(i, (e) => {
+			n.value = ue(e, a);
+		}, { deep: !0 }), (e, t) => (N(), w("div", Ne, [T("p", Pe, L(z(r)("impex.editor.json_hint")), 1), T("div", Fe, [O(Me, {
+			node: z(i).root,
 			path: ""
 		}, null, 8, ["node"])])]));
 	}
 });
 function Le(e) {
-	let t = W(e);
+	let t = G(e);
 	return t === null ? {
 		editable: !1,
 		reason: "not_json"
-	} : Z(t.root) <= 5e3 ? {
+	} : Q(t.root) <= 5e3 ? {
 		editable: !0,
 		document: t
 	} : {
@@ -779,7 +779,7 @@ function Be(e) {
 	}
 }
 function Ve(e, t, n = []) {
-	if (q(e) === q(t)) return [];
+	if (J(e) === J(t)) return [];
 	if (e.kind === "object" && t.kind === "object") {
 		let r = [];
 		for (let i of e.entries) {
@@ -795,9 +795,9 @@ function Ve(e, t, n = []) {
 		});
 		return r;
 	}
-	if (e.kind === "array" && t.kind === "array") return ze(e.items, t.items, q, n, (e, t, n) => Ve(e, t, n), He);
+	if (e.kind === "array" && t.kind === "array") return ze(e.items, t.items, J, n, (e, t, n) => Ve(e, t, n), He);
 	let r = Be(e), i = Be(t);
-	return J(e) && J(t) && r !== null && i !== null ? [{
+	return Y(e) && Y(t) && r !== null && i !== null ? [{
 		kind: "value",
 		path: $(n),
 		before: r,
@@ -808,10 +808,10 @@ function Ve(e, t, n = []) {
 	}];
 }
 function He(e, t) {
-	return e.kind !== "object" || t.kind !== "object" ? e.kind === t.kind || J(e) && J(t) : e.entries.some((e) => t.entries.some((t) => t.key === e.key && q(t.value) === q(e.value)));
+	return e.kind !== "object" || t.kind !== "object" ? e.kind === t.kind || Y(e) && Y(t) : e.entries.some((e) => t.entries.some((t) => t.key === e.key && J(t.value) === J(e.value)));
 }
 function Ue(e, t) {
-	let n = W(e), r = W(t);
+	let n = G(e), r = G(t);
 	return n && r ? Ve(n.root, r.root) : null;
 }
 function We(e, t) {
@@ -855,264 +855,291 @@ var Ge = {
 }, ct = {
 	key: 0,
 	class: "mt-2 text-sm text-muted"
-}, lt = { class: "font-medium" }, ut = { class: "overflow-x-auto text-xs" }, dt = /* @__PURE__ */ O({
+}, lt = { class: "font-medium" }, ut = {
+	class: "overflow-x-auto whitespace-pre-wrap text-xs",
+	"data-testid": "impex-message-response"
+}, dt = { class: "font-medium" }, ft = { class: "overflow-x-auto text-xs" }, pt = /* @__PURE__ */ k({
 	__name: "[message]",
-	setup(m) {
-		let { t: h } = V(), g = se(), _ = b(() => String(g.params.message ?? "")), v = a(async (e) => u(await e.GET("/messages/{message}", { params: { path: { message: _.value } } })).data, _), T = a(async (e) => u(await e.GET("/messages/{message}/body", { params: { path: { message: _.value } } })).data, _), O = a(async (e) => u(await e.GET("/messages", { params: { query: { replayed_from: _.value } } })).data, _), k = n(), A = P("closed"), j = P(""), N = b(() => {
-			let e = v.data.value?.signature_valid;
-			return h(e === !0 ? "impex.message.verified" : e === !1 ? "impex.message.bad_signature" : "impex.message.unsigned");
-		}), re = b(() => {
-			let e = v.data.value;
+	setup(h) {
+		let { t: g } = H(), _ = oe(), v = x(() => String(_.params.message ?? "")), y = n(async (e) => u(await e.GET("/messages/{message}", { params: { path: { message: v.value } } })).data, v), E = n(async (e) => u(await e.GET("/messages/{message}/body", { params: { path: { message: v.value } } })).data, v), k = n(async (e) => u(await e.GET("/messages", { params: { query: { replayed_from: v.value } } })).data, v), A = o(), j = F("closed"), M = F(""), P = x(() => {
+			let e = y.data.value?.signature_valid;
+			return g(e === !0 ? "impex.message.verified" : e === !1 ? "impex.message.bad_signature" : "impex.message.unsigned");
+		}), ne = x(() => {
+			let e = y.data.value;
 			return e ? [
 				{
 					key: "when",
-					label: h("impex.messages.when"),
+					label: g("impex.messages.when"),
 					value: i(e.occurred_at)
 				},
 				{
 					key: "transport",
-					label: h("impex.messages.transport"),
+					label: g("impex.messages.transport"),
 					value: e.transport
 				},
 				{
 					key: "status_code",
-					label: h("impex.messages.status_code"),
+					label: g("impex.messages.status_code"),
 					value: e.status_code
 				},
 				{
 					key: "duration",
-					label: h("impex.message.duration"),
-					value: e.duration_ms === null ? null : h("impex.message.milliseconds", { count: e.duration_ms })
+					label: g("impex.message.duration"),
+					value: e.duration_ms === null ? null : g("impex.message.milliseconds", { count: e.duration_ms })
 				},
 				{
 					key: "size",
-					label: h("impex.message.size"),
-					value: h("impex.message.bytes", { count: e.bytes })
+					label: g("impex.message.size"),
+					value: g("impex.message.bytes", { count: e.bytes })
 				},
 				{
 					key: "signature",
-					label: h("impex.message.signature"),
-					value: N.value,
+					label: g("impex.message.signature"),
+					value: P.value,
 					testid: "impex-message-signature"
 				},
+				...e.direction === "outbound" && e.started_run_id ? [{
+					key: "sent_at",
+					label: g("impex.message.sent_at"),
+					value: i(e.sent_at) ?? g("impex.message.not_sent"),
+					testid: "impex-message-sent-at"
+				}] : [],
+				...e.started_run_id ? [{
+					key: "started_run",
+					label: g("impex.message.started_run"),
+					wide: !0
+				}] : [],
 				...e.run_id ? [{
 					key: "run",
-					label: h("impex.message.run"),
+					label: g("impex.message.run"),
 					wide: !0
 				}] : [],
 				...e.replayed_from_id ? [{
 					key: "replay_of",
-					label: h("impex.replay.replay_of"),
+					label: g("impex.replay.replay_of"),
 					value: e.replayed_from_id,
 					href: r(e.replayed_from_id),
 					mono: !0,
 					testid: "impex-message-replay-of"
 				}, {
 					key: "body_edited",
-					label: h("impex.replay.body_edited"),
-					value: e.body_edited ? h("impex.replay.yes") : h("impex.replay.no")
+					label: g("impex.replay.body_edited"),
+					value: e.body_edited ? g("impex.replay.yes") : g("impex.replay.no")
 				}] : []
 			] : [];
-		}), L = b(() => T.data.value?.body ?? ""), z = b(() => T.data.value?.editable ? Le(L.value) : null), ae = b(() => T.data.value?.available === !0 && T.data.value.reason !== "not_json" && T.data.value.reason !== "binary"), H = b(() => {
-			let e = T.data.value;
-			return e ? e.editable ? z.value?.editable === !1 ? h(`impex.replay.reasons.${z.value.reason}`) : null : e.reason === "too_large" ? h("impex.replay.too_large", {
+		}), R = x(() => E.data.value?.body ?? ""), B = x(() => E.data.value?.editable ? Le(R.value) : null), ie = x(() => E.data.value?.available === !0 && E.data.value.reason !== "not_json" && E.data.value.reason !== "binary"), U = x(() => {
+			let e = E.data.value;
+			return e ? e.editable ? B.value?.editable === !1 ? g(`impex.replay.reasons.${B.value.reason}`) : null : e.reason === "too_large" ? g("impex.replay.too_large", {
 				bytes: e.bytes,
 				max: e.editable_max_bytes
-			}) : h(`impex.replay.reasons.${e.reason ?? "not_kept"}`) : null;
-		}), U = b(() => W(j.value) !== null), ce = b(() => j.value !== L.value), G = b(() => new TextEncoder().encode(j.value).length > (T.data.value?.editable_max_bytes ?? Infinity)), le = b(() => Ue(L.value, j.value) ?? []);
-		function K(e) {
-			A.value = e;
+			}) : g(`impex.replay.reasons.${e.reason ?? "not_kept"}`) : null;
+		}), W = x(() => G(M.value) !== null), se = x(() => M.value !== R.value), K = x(() => new TextEncoder().encode(M.value).length > (E.data.value?.editable_max_bytes ?? Infinity)), ce = x(() => Ue(R.value, M.value) ?? []);
+		function q(e) {
+			j.value = e;
 		}
-		function ue() {
-			k.reset(), j.value = L.value, A.value = "editing";
+		function le() {
+			A.reset(), M.value = R.value, j.value = "editing";
 		}
-		async function q(e) {
-			let t = v.client;
-			t && await k.run(async () => u(await t.POST("/messages/{message}/replay", {
-				params: { path: { message: _.value } },
+		async function J(e) {
+			let t = y.client;
+			t && await A.run(async () => u(await t.POST("/messages/{message}/replay", {
+				params: { path: { message: v.value } },
 				body: e === void 0 ? {} : { body: e }
-			})).data, async (e) => (A.value = "closed", await O.reload(), h("impex.replay.done", { id: e.id })));
+			})).data, async (e) => (j.value = "closed", await k.reload(), g("impex.replay.done", { id: e.id })));
 		}
-		return (n, a) => {
-			let u = f, m = l, g = ee, b = p, N = te, P = s, L = d, V = c;
-			return M(), C("div", Ge, [D(V, {
+		return (n, o) => {
+			let u = p, h = l, _ = d, x = m, P = ee, F = s, R = f, H = c;
+			return N(), w("div", Ge, [O(H, {
 				"screen-key": "impex.message",
-				record: R(_)
+				record: z(v)
 			}, {
-				default: B(() => [D(t, {
-					error: R(v).error.value,
-					ready: R(v).data.value !== null
+				default: V(() => [O(t, {
+					error: z(y).error.value,
+					ready: z(y).data.value !== null
 				}, {
-					default: B(() => [R(v).data.value ? (M(), C("div", Ke, [
-						D(m, { title: `${R(h)(`impex.directions.${R(v).data.value.direction}`)} · ${R(v).data.value.channel}` }, {
-							meta: B(() => [w("p", qe, I(R(v).data.value.method) + " " + I(R(v).data.value.endpoint), 1)]),
-							default: B(() => [R(ae) ? (M(), C(y, { key: 0 }, [D(u, {
+					default: V(() => [z(y).data.value ? (N(), w("div", Ke, [
+						O(h, { title: `${z(g)(`impex.directions.${z(y).data.value.direction}`)} · ${z(y).data.value.channel}` }, {
+							meta: V(() => [T("p", qe, L(z(y).data.value.method) + " " + L(z(y).data.value.endpoint), 1)]),
+							default: V(() => [z(ie) ? (N(), w(b, { key: 0 }, [O(u, {
 								variant: "outline",
 								icon: "i-lucide-rotate-cw",
-								loading: R(k).busy.value,
+								loading: z(A).busy.value,
 								"data-testid": "impex-message-retry",
-								onClick: a[0] ||= (e) => q()
+								onClick: o[0] ||= (e) => J()
 							}, {
-								default: B(() => [E(I(R(h)("impex.replay.retry")), 1)]),
+								default: V(() => [D(L(z(g)("impex.replay.retry")), 1)]),
 								_: 1
-							}, 8, ["loading"]), R(z)?.editable ? (M(), x(u, {
+							}, 8, ["loading"]), z(B)?.editable ? (N(), S(u, {
 								key: 0,
 								variant: "outline",
 								icon: "i-lucide-pencil",
-								disabled: R(A) !== "closed",
+								disabled: z(j) !== "closed",
 								"data-testid": "impex-message-edit",
-								onClick: ue
+								onClick: le
 							}, {
-								default: B(() => [E(I(R(h)("impex.replay.edit")), 1)]),
+								default: V(() => [D(L(z(g)("impex.replay.edit")), 1)]),
 								_: 1
-							}, 8, ["disabled"])) : S("", !0)], 64)) : S("", !0)]),
+							}, 8, ["disabled"])) : C("", !0)], 64)) : C("", !0)]),
 							_: 1
 						}, 8, ["title"]),
-						D(e, { action: R(k) }, null, 8, ["action"]),
-						R(H) ? (M(), x(g, {
+						O(e, { action: z(A) }, null, 8, ["action"]),
+						z(U) ? (N(), S(_, {
 							key: 0,
 							color: "neutral",
 							variant: "subtle",
 							icon: "i-lucide-info",
-							description: R(H),
+							description: z(U),
 							"data-testid": "impex-message-not-editable"
-						}, null, 8, ["description"])) : S("", !0),
-						R(A) === "closed" ? S("", !0) : (M(), x(b, {
+						}, null, 8, ["description"])) : C("", !0),
+						z(j) === "closed" ? C("", !0) : (N(), S(x, {
 							key: 1,
 							"data-testid": "impex-replay-editor"
 						}, {
-							header: B(() => [w("h2", Je, I(R(h)("impex.replay.edit_title")), 1)]),
-							footer: B(() => [w("div", et, [D(u, {
+							header: V(() => [T("h2", Je, L(z(g)("impex.replay.edit_title")), 1)]),
+							footer: V(() => [T("div", et, [O(u, {
 								variant: "ghost",
 								"data-testid": "impex-replay-cancel",
-								onClick: a[2] ||= (e) => K("closed")
+								onClick: o[2] ||= (e) => q("closed")
 							}, {
-								default: B(() => [E(I(R(h)("impex.common.cancel")), 1)]),
+								default: V(() => [D(L(z(g)("impex.common.cancel")), 1)]),
 								_: 1
-							}), R(A) === "editing" ? (M(), x(u, {
+							}), z(j) === "editing" ? (N(), S(u, {
 								key: 0,
-								disabled: !R(U) || R(G),
+								disabled: !z(W) || z(K),
 								"data-testid": "impex-replay-review",
-								onClick: a[3] ||= (e) => K("reviewing")
+								onClick: o[3] ||= (e) => q("reviewing")
 							}, {
-								default: B(() => [E(I(R(h)("impex.replay.review")), 1)]),
+								default: V(() => [D(L(z(g)("impex.replay.review")), 1)]),
 								_: 1
-							}, 8, ["disabled"])) : (M(), C(y, { key: 1 }, [D(u, {
+							}, 8, ["disabled"])) : (N(), w(b, { key: 1 }, [O(u, {
 								variant: "outline",
 								"data-testid": "impex-replay-back",
-								onClick: a[4] ||= (e) => K("editing")
+								onClick: o[4] ||= (e) => q("editing")
 							}, {
-								default: B(() => [E(I(R(h)("impex.replay.back")), 1)]),
+								default: V(() => [D(L(z(g)("impex.replay.back")), 1)]),
 								_: 1
-							}), D(u, {
+							}), O(u, {
 								icon: "i-lucide-send",
-								disabled: !R(U) || R(G),
-								loading: R(k).busy.value,
+								disabled: !z(W) || z(K),
+								loading: z(A).busy.value,
 								"data-testid": "impex-replay-send",
-								onClick: a[5] ||= (e) => q(R(j))
+								onClick: o[5] ||= (e) => J(z(M))
 							}, {
-								default: B(() => [E(I(R(h)("impex.replay.send")), 1)]),
+								default: V(() => [D(L(z(g)("impex.replay.send")), 1)]),
 								_: 1
 							}, 8, ["disabled", "loading"])], 64))])]),
-							default: B(() => [w("div", Ye, [
-								R(z)?.editable ? oe((M(), x(Ie, {
+							default: V(() => [T("div", Ye, [
+								z(B)?.editable ? ae((N(), S(Ie, {
 									key: 0,
-									modelValue: R(j),
-									"onUpdate:modelValue": a[1] ||= (e) => ne(j) ? j.value = e : null,
-									document: R(z).document
-								}, null, 8, ["modelValue", "document"])), [[ie, R(A) === "editing"]]) : S("", !0),
-								R(U) ? S("", !0) : (M(), x(g, {
+									modelValue: z(M),
+									"onUpdate:modelValue": o[1] ||= (e) => te(M) ? M.value = e : null,
+									document: z(B).document
+								}, null, 8, ["modelValue", "document"])), [[re, z(j) === "editing"]]) : C("", !0),
+								z(W) ? C("", !0) : (N(), S(_, {
 									key: 1,
 									color: "error",
 									variant: "subtle",
 									icon: "i-lucide-circle-alert",
-									description: R(h)("impex.replay.invalid"),
+									description: z(g)("impex.replay.invalid"),
 									"data-testid": "impex-replay-invalid"
 								}, null, 8, ["description"])),
-								R(G) ? (M(), x(g, {
+								z(K) ? (N(), S(_, {
 									key: 2,
 									color: "error",
 									variant: "subtle",
 									icon: "i-lucide-circle-alert",
-									description: R(h)("impex.replay.too_large_edit", { max: R(T).data.value?.editable_max_bytes ?? 0 }),
+									description: z(g)("impex.replay.too_large_edit", { max: z(E).data.value?.editable_max_bytes ?? 0 }),
 									"data-testid": "impex-replay-over-limit"
-								}, null, 8, ["description"])) : S("", !0),
-								R(A) === "reviewing" ? (M(), C("div", Xe, [R(ce) ? (M(), C(y, { key: 1 }, [w("h3", Qe, I(R(h)("impex.replay.changes_title")), 1), w("ul", $e, [(M(!0), C(y, null, F(R(le), (e, t) => (M(), C("li", { key: t }, I(R(We)(e, R(h))), 1))), 128))])], 64)) : (M(), C("p", Ze, I(R(h)("impex.replay.unchanged")), 1))])) : S("", !0)
+								}, null, 8, ["description"])) : C("", !0),
+								z(j) === "reviewing" ? (N(), w("div", Xe, [z(se) ? (N(), w(b, { key: 1 }, [T("h3", Qe, L(z(g)("impex.replay.changes_title")), 1), T("ul", $e, [(N(!0), w(b, null, I(z(ce), (e, t) => (N(), w("li", { key: t }, L(z(We)(e, z(g))), 1))), 128))])], 64)) : (N(), w("p", Ze, L(z(g)("impex.replay.unchanged")), 1))])) : C("", !0)
 							])]),
 							_: 1
 						})),
-						D(b, null, {
-							default: B(() => [D(P, {
-								items: R(re),
+						O(x, null, {
+							default: V(() => [O(F, {
+								items: z(ne),
 								columns: 2,
-								empty: R(h)("impex.common.none"),
+								empty: z(g)("impex.common.none"),
 								"data-testid": "impex-message-details"
 							}, {
-								run: B(() => [D(N, {
-									to: R(o)(R(v).data.value.run_id ?? ""),
+								started_run: V(() => [O(P, {
+									to: z(a)(z(y).data.value.started_run_id ?? ""),
+									class: "atrium-mono",
+									"data-testid": "impex-message-started-run"
+								}, {
+									default: V(() => [D(L(z(y).data.value.started_run_id), 1)]),
+									_: 1
+								}, 8, ["to"])]),
+								run: V(() => [O(P, {
+									to: z(a)(z(y).data.value.run_id ?? ""),
 									class: "atrium-mono",
 									"data-testid": "impex-message-run"
 								}, {
-									default: B(() => [E(I(R(v).data.value.run_id), 1)]),
+									default: V(() => [D(L(z(y).data.value.run_id), 1)]),
 									_: 1
 								}, 8, ["to"])]),
 								_: 1
 							}, 8, ["items", "empty"])]),
 							_: 1
 						}),
-						R(O).data.value?.length ? (M(), x(b, {
+						z(k).data.value?.length ? (N(), S(x, {
 							key: 2,
 							"data-testid": "impex-message-replays"
 						}, {
-							header: B(() => [w("h2", tt, I(R(h)("impex.replay.replays")), 1)]),
-							default: B(() => [w("ul", nt, [(M(!0), C(y, null, F(R(O).data.value, (e) => (M(), C("li", {
+							header: V(() => [T("h2", tt, L(z(g)("impex.replay.replays")), 1)]),
+							default: V(() => [T("ul", nt, [(N(!0), w(b, null, I(z(k).data.value, (e) => (N(), w("li", {
 								key: e.id,
 								class: "flex flex-wrap items-center gap-2"
 							}, [
-								D(N, {
-									to: R(r)(e.id),
+								O(P, {
+									to: z(r)(e.id),
 									class: "atrium-mono",
 									"data-testid": `impex-message-replay-${e.id}`
 								}, {
-									default: B(() => [E(I(e.id), 1)]),
+									default: V(() => [D(L(e.id), 1)]),
 									_: 2
 								}, 1032, ["to", "data-testid"]),
-								w("span", rt, I(R(i)(e.occurred_at)), 1),
-								e.body_edited ? (M(), x(L, {
+								T("span", rt, L(z(i)(e.occurred_at)), 1),
+								e.body_edited ? (N(), S(R, {
 									key: 0,
 									color: "warning",
 									variant: "subtle"
 								}, {
-									default: B(() => [E(I(R(h)("impex.replay.edited")), 1)]),
+									default: V(() => [D(L(z(g)("impex.replay.edited")), 1)]),
 									_: 1
-								})) : S("", !0),
-								e.status_code === null ? S("", !0) : (M(), x(L, {
+								})) : C("", !0),
+								e.status_code === null ? C("", !0) : (N(), S(R, {
 									key: 1,
 									color: e.status_code >= 400 ? "error" : "success",
 									variant: "subtle"
 								}, {
-									default: B(() => [E(I(e.status_code), 1)]),
+									default: V(() => [D(L(e.status_code), 1)]),
 									_: 2
 								}, 1032, ["color"]))
 							]))), 128))])]),
 							_: 1
-						})) : S("", !0),
-						R(v).data.value.headers && Object.keys(R(v).data.value.headers).length ? (M(), x(b, { key: 3 }, {
-							header: B(() => [w("h2", it, I(R(h)("impex.message.headers")), 1)]),
-							default: B(() => [w("pre", at, I(JSON.stringify(R(v).data.value.headers, null, 2)), 1)]),
+						})) : C("", !0),
+						z(y).data.value.headers && Object.keys(z(y).data.value.headers).length ? (N(), S(x, { key: 3 }, {
+							header: V(() => [T("h2", it, L(z(g)("impex.message.headers")), 1)]),
+							default: V(() => [T("pre", at, L(JSON.stringify(z(y).data.value.headers, null, 2)), 1)]),
 							_: 1
-						})) : S("", !0),
-						D(b, null, {
-							header: B(() => [w("h2", ot, I(R(h)("impex.message.body")), 1)]),
-							default: B(() => [w("pre", st, I(R(v).data.value.body_preview || R(h)("impex.message.empty_body")), 1), R(v).data.value.body_artifact_id ? (M(), C("p", ct, I(R(h)("impex.message.body_on_disk", { id: R(v).data.value.body_artifact_id })), 1)) : S("", !0)]),
+						})) : C("", !0),
+						O(x, null, {
+							header: V(() => [T("h2", ot, L(z(g)("impex.message.body")), 1)]),
+							default: V(() => [T("pre", st, L(z(y).data.value.body_preview || z(g)("impex.message.empty_body")), 1), z(y).data.value.body_artifact_id ? (N(), w("p", ct, L(z(g)("impex.message.body_on_disk", { id: z(y).data.value.body_artifact_id })), 1)) : C("", !0)]),
 							_: 1
 						}),
-						R(v).data.value.error ? (M(), x(b, { key: 4 }, {
-							header: B(() => [w("h2", lt, I(R(h)("impex.run.error")), 1)]),
-							default: B(() => [w("pre", ut, I(JSON.stringify(R(v).data.value.error, null, 2)), 1)]),
+						z(y).data.value.response_preview ? (N(), S(x, { key: 4 }, {
+							header: V(() => [T("h2", lt, L(z(g)("impex.message.response")), 1)]),
+							default: V(() => [T("pre", ut, L(z(y).data.value.response_preview), 1)]),
 							_: 1
-						})) : S("", !0)
-					])) : S("", !0)]),
+						})) : C("", !0),
+						z(y).data.value.error ? (N(), S(x, { key: 5 }, {
+							header: V(() => [T("h2", dt, L(z(g)("impex.run.error")), 1)]),
+							default: V(() => [T("pre", ft, L(JSON.stringify(z(y).data.value.error, null, 2)), 1)]),
+							_: 1
+						})) : C("", !0)
+					])) : C("", !0)]),
 					_: 1
 				}, 8, ["error", "ready"])]),
 				_: 1
@@ -1120,4 +1147,4 @@ var Ge = {
 		};
 	}
 });
-export { dt as default };
+export { pt as default };

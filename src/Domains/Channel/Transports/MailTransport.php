@@ -12,13 +12,10 @@ use RefactorCircus\Impex\Domains\Channel\Contracts\MailHandler;
 use RefactorCircus\Impex\Domains\Channel\Contracts\Transport;
 use RefactorCircus\Impex\Domains\Channel\Data\ChannelConfig;
 use RefactorCircus\Impex\Domains\Channel\Data\OutboundMessage;
-use RefactorCircus\Impex\Domains\Channel\Data\Receipt;
+use RefactorCircus\Impex\Domains\Channel\Data\TransportResult;
 use RefactorCircus\Impex\Domains\Channel\Exceptions\ChannelUnavailableException;
-use RefactorCircus\Impex\Domains\Channel\Exceptions\NonJsonPayloadException;
 use RefactorCircus\Impex\Domains\Channel\Mail\DefaultMailHandler;
 use RefactorCircus\Impex\Domains\Channel\Support\ValidatingStream;
-use RefactorCircus\Impex\Domains\Message\Enums\Direction;
-use RefactorCircus\Impex\Domains\Message\Services\MessageRecorder;
 use Symfony\Component\Mime\Address;
 use Symfony\Component\Mime\Email;
 use Throwable;
@@ -38,61 +35,34 @@ final class MailTransport implements Transport
 {
     public function __construct(
         private readonly Mail $mail,
-        private readonly MessageRecorder $recorder,
         private readonly Container $container,
     ) {}
 
-    public function send(ChannelConfig $channel, OutboundMessage $message): Receipt
+    public function endpoint(ChannelConfig $channel, OutboundMessage $message): string
+    {
+        return 'mailto:'.implode(',', $this->recipients($channel, $message));
+    }
+
+    public function send(ChannelConfig $channel, OutboundMessage $message): TransportResult
     {
         $to = $this->recipients($channel, $message);
-        $mailer = $this->mail->mailer(is_string($channel->option('mailer')) ? $channel->option('mailer') : null);
-        $startedAt = microtime(true);
-        $sent = null;
-        $error = null;
         $headers = ['content-type' => 'application/json'];
 
-        $body = $message->body;
-
         try {
-            if ($message->stream instanceof ValidatingStream) {
-                $body = $message->stream->getContents();
-            }
-
-            $mailable = $this->handler($channel)->build($this->payload((string) $body), $channel);
+            $mailer = $this->mail->mailer(is_string($channel->option('mailer')) ? $channel->option('mailer') : null);
+            $body = $message->stream instanceof ValidatingStream ? $message->stream->getContents() : (string) $message->body;
+            $mailable = $this->handler($channel)->build($this->payload($body), $channel);
 
             if ($to === [] && ! ($mailable instanceof Mailable && $mailable->to !== [])) {
                 throw ChannelUnavailableException::missingOption($channel->name, 'to');
             }
 
             $sent = $to === [] ? $mailer->send($mailable) : $mailer->to($to)->send($mailable);
-            $headers = [...$headers, ...$this->mailHeaders($sent)];
-        } catch (NonJsonPayloadException $e) {
-            $error = ['message' => $e->getMessage(), 'class' => $e::class, 'offset' => $e->offset];
         } catch (Throwable $e) {
-            $error = ['message' => $e->getMessage(), 'class' => $e::class];
+            return TransportResult::failed($e, headers: $headers);
         }
 
-        $recorded = $this->recorder->record(
-            direction: Direction::Outbound,
-            channel: $channel->name,
-            transport: 'mail',
-            endpoint: 'mailto:'.implode(',', $to),
-            body: $message->stream instanceof ValidatingStream ? null : $body,
-            headers: $this->recorder->filterHeaders($headers, $channel->storeHeaders),
-            runId: $message->link('run_id'),
-            stepId: $message->link('step_id'),
-            durationMs: (int) round((microtime(true) - $startedAt) * 1000),
-            error: $error,
-            deliveryId: $message->link('delivery_id'),
-            streamed: $message->stream instanceof ValidatingStream ? $message->stream->recorded() : null,
-        );
-
-        return new Receipt(
-            successful: $error === null,
-            messageId: (string) $recorded->getKey(),
-            durationMs: $recorded->duration_ms,
-            error: $error,
-        );
+        return TransportResult::sent(headers: [...$headers, ...$this->mailHeaders($sent)]);
     }
 
     /**

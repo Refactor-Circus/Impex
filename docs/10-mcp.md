@@ -46,7 +46,7 @@ name through `execute_tools`:
 | `list-runs-tool` | Filter by status, flow, trigger, owner, tag, dates. Cursor paginated. |
 | `show-run-tool` | One run with owners and step history |
 | `cancel-run-tool` | Cancel an unfinished run |
-| `retry-run-tool` | Re-queue a drive |
+| `retry-run-tool` | Pick a failed run up where it failed |
 | `list-run-steps-tool` | Recorded steps, optionally by phase |
 | `signal-run-tool` | Deliver a signal to a waiting run |
 | `list-run-owners-tool` | Models with a stake in a run |
@@ -55,7 +55,7 @@ name through `execute_tools`:
 | `list-messages-tool` | The data-flow ledger |
 | `show-message-tool` | One message with headers and body preview |
 | `show-message-body-tool` | One message's full body, to edit before a replay (JSON only), or why it cannot be edited |
-| `replay-message-tool` | Replay a message through the path it took, unchanged or with an edited `body`. Answers with the new message |
+| `replay-message-tool` | Replay a message through the path it took, unchanged or with an edited `body`. Answers with the new message, queued |
 | `list-channels-tool` | Every channel, inbound and outbound, configured and stored. Never returns secrets. |
 | `show-channel-tool` | One channel by name |
 | `create-channel-tool` | Create a stored channel |
@@ -73,7 +73,7 @@ name through `execute_tools`:
 | `create-subscription-tool` | Subscribe a subscriber to a stream. The signing secret is returned once. |
 | `update-subscription-tool` | Change, pause, resume (`status: active`) or replay (`replay_from`) a subscription |
 | `delete-subscription-tool` | Delete a subscription and its pending events |
-| `ping-subscription-tool` | Send a signed, empty ping to the endpoint and report how it answered |
+| `ping-subscription-tool` | Queue a signed, empty ping to the endpoint. The message it names says how it answered |
 | `export-subscription-tool` | Queue a full export of everything the subscription covers |
 | `update-subscription-subjects-tool` | Add or remove explicit subject keys |
 | `list-subscription-events-tool` | Read the feed after a cursor |

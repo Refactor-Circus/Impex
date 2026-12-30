@@ -21,6 +21,7 @@ use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
 use RefactorCircus\Impex\Impex;
 
 beforeEach(function (): void {
+    config()->set('queue.default', 'sync');
     config()->set('impex.channels', [
         'vendor-hook' => [
             'direction' => 'outbound',
@@ -34,6 +35,7 @@ beforeEach(function (): void {
             'transport' => 'http',
             'options' => ['url' => 'https://vendor.test/quiet'],
             'body_policy' => 'failures',
+            'retry' => ['tries' => 2, 'backoff' => 0],
         ],
         'drop' => [
             'direction' => 'outbound',
@@ -77,9 +79,6 @@ it('sends through an outbound channel, signs the body and records the crossing',
         id: 'msg_1',
     ));
 
-    expect($receipt->successful)->toBeTrue()
-        ->and($receipt->statusCode)->toBe(202);
-
     Http::assertSent(function (Request $request): bool {
         $expected = StandardWebhooksSigner::signature(
             'whsec_'.base64_encode('topsecret'),
@@ -99,28 +98,34 @@ it('sends through an outbound channel, signs the body and records the crossing',
     expect($message->direction)->toBe(Direction::Outbound)
         ->and($message->channel)->toBe('vendor-hook')
         ->and($message->status_code)->toBe(202)
+        ->and($message->sent_at)->not->toBeNull()
+        ->and($message->duration_ms)->not->toBeNull()
+        ->and($message->response_preview)->toBe('{"ok":true}')
+        ->and($message->started_run_id)->toBe($receipt->runId)
         ->and($message->headers)->toBe(['webhook-id' => 'msg_1'])
         ->and(app(Impex::class)->body($message))->toBe('{"sku":"ABC-1"}')
         ->and($message->body_sha256)->toBe(hash('sha256', '{"sku":"ABC-1"}'));
 });
 
-it('returns a failed receipt for an error answer and keeps the body only on failure', function (): void {
+it('records an error answer on the message and keeps the body only on failure', function (): void {
     Http::fake([
         'vendor.test/quiet' => Http::sequence()
             ->push(['ok' => true], 200)
+            ->push('upstream down', 503)
             ->push('upstream down', 503),
     ]);
 
     $ok = app(Impex::class)->send('quiet-hook', ['n' => 1]);
     $failed = app(Impex::class)->send('quiet-hook', ['n' => 2]);
 
-    expect($ok->successful)->toBeTrue()
-        ->and($failed->failed())->toBeTrue()
-        ->and($failed->statusCode)->toBe(503)
-        ->and($failed->error['response'] ?? null)->toBe('upstream down');
-
     $kept = MessageModel::query()->findOrFail($failed->messageId);
     $dropped = MessageModel::query()->findOrFail($ok->messageId);
+
+    expect($dropped->failed())->toBeFalse()
+        ->and($kept->failed())->toBeTrue()
+        ->and($kept->sent_at)->toBeNull()
+        ->and($kept->status_code)->toBe(503)
+        ->and($kept->response_preview)->toBe('upstream down');
 
     // Both are recorded, with size and hash; only the failure keeps its body.
     expect(app(Impex::class)->body($kept))->toBe('{"n":2}')
@@ -136,7 +141,7 @@ it('records a send that never got an answer', function (): void {
 
     $message = MessageModel::query()->findOrFail($receipt->messageId);
 
-    expect($receipt->failed())->toBeTrue()
+    expect($message->sent_at)->toBeNull()
         ->and($message->status_code)->toBeNull()
         ->and($message->error['message'] ?? '')->toContain('Connection timed out');
 });
@@ -163,8 +168,7 @@ it('guards an endpoint an outside party supplied against private addresses', fun
 
     $receipt = app(Impex::class)->send($channel->name, ['n' => 1]);
 
-    expect($receipt->failed())->toBeTrue()
-        ->and($receipt->error['message'] ?? '')->toContain('private or reserved');
+    expect(MessageModel::query()->findOrFail($receipt->messageId)->error['message'] ?? '')->toContain('private or reserved');
 
     Http::assertNothingSent();
 });
@@ -184,7 +188,7 @@ it('builds a mail channel\'s mail from its JSON payload through the handler, rec
 
     $message = MessageModel::query()->findOrFail($receipt->messageId);
 
-    expect($receipt->successful)->toBeTrue()
+    expect($message->sent_at)->not->toBeNull()
         ->and($message->transport)->toBe('mail')
         ->and($message->endpoint)->toBe('mailto:ops@example.test')
         ->and(app(Impex::class)->body($message))->toBe('{"order":"SO-1"}')
@@ -214,8 +218,12 @@ it('refuses a mail handler that is not a MailHandler, recording the failure', fu
 
     $receipt = app(Impex::class)->send('ops-mail', ['order' => 'SO-1']);
 
-    expect($receipt->successful)->toBeFalse()
-        ->and($receipt->error['message'] ?? null)->toContain('not a');
+    $message = MessageModel::query()->findOrFail($receipt->messageId);
+
+    // A mistake in the channel, which trying again does not mend.
+    expect($message->failed())->toBeTrue()
+        ->and($message->error['message'] ?? null)->toContain('not a')
+        ->and($message->startedRun->steps()->sole()->attempts)->toBe(1);
 });
 
 it('refuses a payload that is not JSON on every transport, before anything leaves', function (string $channel): void {

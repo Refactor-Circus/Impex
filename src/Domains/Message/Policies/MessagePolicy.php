@@ -11,9 +11,8 @@ use RefactorCircus\Impex\Support\Policies\Policy;
 
 /**
  * The ledger is write-once. `impex.messages.view` reads every message, its
- * full body included; without it a message follows the run it belongs to,
- * and one with no run — inbound traffic not yet bound to a run — has no
- * owner to ask.
+ * full body included; without it a message follows the run that caused it
+ * and the run it started, and one with neither has no owner to ask.
  *
  * Replaying writes a new message and never changes the original:
  * `impex.messages.replay` replays a failed message, `impex.messages.replay-any`
@@ -33,7 +32,8 @@ class MessagePolicy extends Policy
 
     public function view(Model $user, MessageModel $message): bool
     {
-        return $this->holds($user, 'impex.messages.view') || $this->allowsOnRun($user, 'view', $message->run);
+        return $this->holds($user, 'impex.messages.view') || $this->allowsOnRun($user, 'view', $message->run)
+            || $this->allowsOnRun($user, 'view', $message->startedRun);
     }
 
     /**

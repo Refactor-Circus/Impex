@@ -11,7 +11,8 @@ import type { components } from '../../../../client/src/schema'
 
 /**
  * `impex.message`: one ledger entry (`impex.messages.show`), with its
- * headers, its body preview, the run it belongs to, and its replays.
+ * headers, its body preview, the run that caused it, the run it started (for
+ * an outbound message, the one sending it), and its replays.
  *
  * Retry replays it unchanged (`impex.messages.replay`); Edit and retry loads
  * the full body (`impex.messages.body.show`) into a form (only a JSON body
@@ -61,6 +62,10 @@ const details = computed<AtriumDetailsItem[]>(() => {
     { key: 'duration', label: t('impex.message.duration'), value: value.duration_ms === null ? null : t('impex.message.milliseconds', { count: value.duration_ms }) },
     { key: 'size', label: t('impex.message.size'), value: t('impex.message.bytes', { count: value.bytes }) },
     { key: 'signature', label: t('impex.message.signature'), value: signature.value, testid: 'impex-message-signature' },
+    ...(value.direction === 'outbound' && value.started_run_id
+      ? [{ key: 'sent_at', label: t('impex.message.sent_at'), value: formatDate(value.sent_at) ?? t('impex.message.not_sent'), testid: 'impex-message-sent-at' }]
+      : []),
+    ...(value.started_run_id ? [{ key: 'started_run', label: t('impex.message.started_run'), wide: true }] : []),
     ...(value.run_id ? [{ key: 'run', label: t('impex.message.run'), wide: true }] : []),
     ...(value.replayed_from_id
       ? [
@@ -202,6 +207,9 @@ async function replay(edited?: string): Promise<void> {
 
           <UCard>
             <AtriumDetails :items="details" :columns="2" :empty="t('impex.common.none')" data-testid="impex-message-details">
+              <template #started_run>
+                <ULink :to="runPath(message.data.value.started_run_id ?? '')" class="atrium-mono" data-testid="impex-message-started-run">{{ message.data.value.started_run_id }}</ULink>
+              </template>
               <template #run>
                 <ULink :to="runPath(message.data.value.run_id ?? '')" class="atrium-mono" data-testid="impex-message-run">{{ message.data.value.run_id }}</ULink>
               </template>
@@ -237,6 +245,13 @@ async function replay(edited?: string): Promise<void> {
             <p v-if="message.data.value.body_artifact_id" class="mt-2 text-sm text-muted">
               {{ t('impex.message.body_on_disk', { id: message.data.value.body_artifact_id }) }}
             </p>
+          </UCard>
+
+          <UCard v-if="message.data.value.response_preview">
+            <template #header>
+              <h2 class="font-medium">{{ t('impex.message.response') }}</h2>
+            </template>
+            <pre class="overflow-x-auto whitespace-pre-wrap text-xs" data-testid="impex-message-response">{{ message.data.value.response_preview }}</pre>
           </UCard>
 
           <UCard v-if="message.data.value.error">

@@ -157,11 +157,6 @@ export function queryValue(value: unknown): string | undefined {
   return typeof first === 'string' && first !== '' ? first : undefined
 }
 
-/** Whether an API flag that may arrive as a boolean or a string is on. */
-export function isOn(value: unknown): boolean {
-  return value === true || value === 1 || value === '1' || value === 'true'
-}
-
 /**
  * The JSON a form field holds: undefined when blank, the decoded value, or
  * an `invalid` marker the form turns into a field error.

@@ -23,7 +23,8 @@ final class MessageResource extends JsonResource
     {
         return [
             'id' => $schema->string()->required(),
-            'run_id' => $schema->string()->nullable()->required(),
+            'run_id' => $schema->string()->nullable()->description('The run that caused the message, when a run did.')->required(),
+            'started_run_id' => $schema->string()->nullable()->description('The run the message started: its channel\'s flow, or for an outbound message the built-in send.')->required(),
             'step_id' => $schema->string()->nullable()->required(),
             'direction' => $schema->string()->enum(array_column(Direction::cases(), 'value'))->required(),
             'channel' => $schema->string()->required(),
@@ -40,7 +41,9 @@ final class MessageResource extends JsonResource
             'delivery_id' => $schema->string()->nullable()->required(),
             'signature_valid' => $schema->boolean()->nullable()->required(),
             'duration_ms' => $schema->integer()->nullable()->required(),
-            'error' => $schema->object()->nullable()->required(),
+            'error' => $schema->object()->nullable()->description('What the last attempt ran into.')->required(),
+            'response_preview' => $schema->string()->nullable()->description('The start of what the other side answered.')->required(),
+            'sent_at' => $schema->string()->nullable()->description('When an outbound message got across. Null while it is queued or being retried, and when it failed.')->required(),
             'replayed_from_id' => $schema->string()->nullable()->description('The message this one replays, when it is a replay.')->required(),
             'replayed_by_type' => $schema->string()->nullable()->description('The morph type of who replayed it.')->required(),
             'replayed_by_id' => $schema->string()->nullable()->description('The id of who replayed it.')->required(),
@@ -57,6 +60,7 @@ final class MessageResource extends JsonResource
         return [
             'id' => $this->id,
             'run_id' => $this->run_id,
+            'started_run_id' => $this->started_run_id,
             'step_id' => $this->step_id,
             'direction' => $this->direction->value,
             'channel' => $this->channel,
@@ -74,6 +78,8 @@ final class MessageResource extends JsonResource
             'signature_valid' => $this->signature_valid,
             'duration_ms' => $this->duration_ms,
             'error' => $this->error,
+            'response_preview' => $this->response_preview,
+            'sent_at' => $this->sent_at?->toIso8601String(),
             'replayed_from_id' => $this->replayed_from_id,
             'replayed_by_type' => $this->replayed_by_type,
             'replayed_by_id' => $this->replayed_by_id,

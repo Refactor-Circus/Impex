@@ -6,7 +6,9 @@ namespace RefactorCircus\Impex\Domains\Batch\Services;
 
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use RefactorCircus\Impex\Domains\Artifact\Enums\ArtifactKind;
 use RefactorCircus\Impex\Domains\Artifact\Services\PayloadStore;
@@ -16,6 +18,7 @@ use RefactorCircus\Impex\Domains\Batch\Exceptions\BatchFailedException;
 use RefactorCircus\Impex\Domains\Batch\Exceptions\BatchItemAbandonedException;
 use RefactorCircus\Impex\Domains\Batch\Models\BatchItemModel;
 use RefactorCircus\Impex\Domains\Batch\Models\BatchModel;
+use RefactorCircus\Impex\Domains\Run\Contracts\DoNotRetry;
 use RefactorCircus\Impex\Domains\Run\Data\StepDeadline;
 use RefactorCircus\Impex\Domains\Run\Enums\StepStatus;
 use RefactorCircus\Impex\Domains\Run\Models\RunModel;
@@ -23,6 +26,7 @@ use RefactorCircus\Impex\Domains\Run\Models\RunStepModel;
 use RefactorCircus\Impex\Domains\Run\Services\Engine;
 use RefactorCircus\Impex\Domains\Run\Services\EngineOptions;
 use RefactorCircus\Impex\Domains\Run\Services\JobRouter;
+use RefactorCircus\Impex\Domains\Run\Support\CurrentRun;
 use RefactorCircus\Impex\Support\Locks;
 use ReflectionClass;
 use ReflectionMethod;
@@ -53,6 +57,7 @@ final class BatchRunner
         private readonly JobRouter $jobs,
         private readonly Locks $locks,
         private readonly EngineOptions $options,
+        private readonly CurrentRun $current,
     ) {}
 
     /**
@@ -157,7 +162,11 @@ final class BatchRunner
                 ));
             }
 
-            $result = $action->execute($this->payloads->get($item->payload, $item->payload_artifact_id));
+            $result = $this->current->during(
+                (string) $batch->run_id,
+                (string) $batch->step_id,
+                fn (): mixed => $action->execute($this->payloads->get($item->payload, $item->payload_artifact_id)),
+            );
         } catch (Throwable $e) {
             $this->running = null;
             $this->failItem($batch, $item, $token, $item->attempts + 1, $e);
@@ -295,6 +304,44 @@ final class BatchRunner
         }
 
         return $reclaimed;
+    }
+
+    /**
+     * Give a failed batch another go: its failed items get a fresh set of
+     * attempts, and those that succeeded are left alone. One that never
+     * finished seeding is seeded again from the start, which skips the items
+     * it already has.
+     */
+    public function retry(RunModel $run, RunStepModel $step): void
+    {
+        $batch = BatchModel::query()->where('step_id', $step->getKey())->first();
+
+        if (! $batch instanceof BatchModel) {
+            return;
+        }
+
+        $batch->update(['failed' => 0, 'finalized_at' => null]);
+
+        BatchItemModel::query()
+            ->where('batch_id', $batch->getKey())
+            ->where('status', StepStatus::Failed)
+            ->select('id')
+            ->chunkById(1000, function (Collection $items) use ($run): void {
+                /** @var list<string> $ids */
+                $ids = $items->pluck('id')->map(fn (mixed $id): string => (string) $id)->values()->all();
+
+                BatchItemModel::query()->whereIn('id', $ids)->update([
+                    'status' => StepStatus::Pending->value,
+                    'attempts' => 0,
+                    'updated_at' => Carbon::now(),
+                ]);
+
+                DB::afterCommit(fn () => $this->jobs->batchItems($run, $ids));
+            });
+
+        if (! $batch->seeded) {
+            DB::afterCommit(fn () => $this->jobs->seed($run, (string) $batch->getKey()));
+        }
     }
 
     /**
@@ -451,7 +498,7 @@ final class BatchRunner
             'message' => $error->getMessage(),
         ];
 
-        if ($attempts < $batch->max_attempts) {
+        if ($attempts < $batch->max_attempts && ! $error instanceof DoNotRetry) {
             BatchItemModel::query()
                 ->whereKey($item->getKey())
                 ->where('lease_token', $token)

@@ -17,6 +17,7 @@ final readonly class SweepReport
         public int $expiredRuns = 0,
         public int $detections = 0,
         public int $deliveries = 0,
+        public int $started = 0,
     ) {}
 
     /**
@@ -30,7 +31,7 @@ final readonly class SweepReport
     public function total(): int
     {
         return $this->timers + $this->leases + $this->batches + $this->expiredSteps + $this->expiredRuns
-            + $this->detections + $this->deliveries;
+            + $this->detections + $this->deliveries + $this->started;
     }
 
     public function summary(): string
@@ -38,7 +39,8 @@ final readonly class SweepReport
         return sprintf(
             '%d timer(s) fired, %d lease(s) reclaimed, %d batch(es) finalised, '.
             '%d step(s) and %d run(s) past their deadline, '.
-            '%d stream(s) queued for detection, %d subscription(s) queued for delivery.',
+            '%d stream(s) queued for detection, %d subscription(s) queued for delivery, '.
+            '%d waiting run(s) started.',
             $this->timers,
             $this->leases,
             $this->batches,
@@ -46,6 +48,7 @@ final readonly class SweepReport
             $this->expiredRuns,
             $this->detections,
             $this->deliveries,
+            $this->started,
         );
     }
 }

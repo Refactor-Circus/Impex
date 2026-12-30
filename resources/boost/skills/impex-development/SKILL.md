@@ -133,8 +133,8 @@ ledger with the run and step that made it. Name only the headers worth storing �
 A failed crossing can be replayed, unchanged or with an edited body
 (`POST impex/messages/{message}/replay`, `replay-message-tool`, or
 `app(ReplayMessageAction::class)->execute($message, new ReplayMessageData(body: $edited), $user)`):
-inbound through its channel's flow (a new run), outbound through its
-channel's transport. The original never changes; the replay is a new message
+inbound through its channel's flow, outbound queued through its channel, each in
+a new run. The original never changes; the replay is a new message
 whose `replayed_from_id` names it. Only a JSON body can be edited, and the
 edit must be valid JSON; a body that is not JSON cannot be replayed at all. Only a kept body
 can be replayed, so a
@@ -312,13 +312,39 @@ Impex::send('ops-mail', ['sku' => $sku]);                         // mail, built
 Impex::send('partner-sftp', new OutboundMessage(body: $json));    // file (.json)
 ```
 
+`Impex::send()` records the message, queues a run and returns a `Receipt` with
+`messageId` and `runId`: accepted, never delivered. There is no send-now call, so
+never read an outcome from the receipt; it is on the message (`sent_at`,
+`status_code`, `error`, `failed()`) once the run is done. Do not wrap a send in
+your own retry loop: a failed one is retried by its channel
+(`'retry' => ['tries' => 5, 'backoff' => [60, 300, 900, 3600]]`, default
+`impex.outbound.retry`; a 400, 413, 415 or 422 is not retried). Sent from an
+action, give the message an `idempotencyKey`, since the action itself may run
+twice.
+
+A channel in either direction starts its `flow`, or the one its `flow_handler`
+(a `ChannelHandler`) picks from the message. To do work around an outbound send,
+give the channel a flow that calls `$this->deliver()->run()`. A flow that sends with
+its own action (an SDK, a Saloon client) calls
+`Impex::report($messageId, TransportResult::sent(…))` from that action, or the
+message looks unsent for good; sending to the
+channel that started the flow is refused as a loop (`ChannelLoopException`).
+
+A payload with personal data that may be deleted before it is sent, or that must
+not be stored in the ledger, is sent as a reference (ids) with
+`new OutboundMessage(body: …, builder: MyBuilder::class)`; the `MessageBuilder`
+builds the payload at each attempt.
+
+A custom transport implements `endpoint()` and `send(): TransportResult`
+(`TransportResult::sent()` / `::failed()`), and never records: Impex does.
+
 Every channel carries JSON only. Inbound, a content type other than JSON or
 `application/x-ndjson` is a `415` and a body that does not parse a `422`;
 outbound, a payload that is not valid JSON throws `NonJsonPayloadException`
-before it leaves. A large payload goes as
+and nothing is recorded. A large payload goes as
 `new OutboundMessage(stream: $handle, headers: ['Content-Type' => 'application/x-ndjson'])`
-(or a streamed JSON document): it is checked as it is written, and the first
-invalid byte fails the send with its offset. A mail channel names a
+(or a streamed JSON document): it is checked and stored when it is accepted, and
+the first invalid byte refuses it with its offset. A mail channel names a
 `MailHandler` in `options.handler` (`build(array $payload, ChannelConfig $channel): Mailable`),
 which builds the mail from the payload; the ledger records the payload, so a
 mail replays through the handler. Never send CSV, XML or a Mailable through
@@ -360,7 +386,8 @@ $created = app(CreateSubscriptionAction::class)->execute($subscriber, CreateSubs
 
 Pausing a flow (its `impex_flows` row, `enabled = false`) stops every
 trigger: `Impex::run()` throws `DisabledFlowException`, and an inbound channel
-bound to it answers `503` with `Retry-After`. The row's `queue` and
+bound to it answers `503` with `Retry-After`. An outbound message is accepted and
+held until the flow is resumed. The row's `queue` and
 `queue_connection` route new runs, and its `defaults` fill `handle()` parameters
 a caller left out, by name. Stored channels are managed over the
 `/impex/channels` API or the MCP channel tools. Measure the subscription pipeline with

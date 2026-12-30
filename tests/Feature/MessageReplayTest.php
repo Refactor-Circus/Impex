@@ -45,12 +45,14 @@ beforeEach(function (): void {
             'options' => ['url' => 'https://vendor.test/hooks', 'headers' => ['X-Source' => 'impex']],
             'credentials' => ['signing_secret' => 'whsec_'.base64_encode('topsecret')],
             'store_headers' => ['content-type', 'webhook-id'],
+            'retry' => ['tries' => 1],
         ],
         'quiet-hook' => [
             'direction' => 'outbound',
             'transport' => 'http',
             'options' => ['url' => 'https://vendor.test/quiet'],
             'body_policy' => 'none',
+            'retry' => ['tries' => 1],
         ],
         'drop' => [
             'direction' => 'outbound',
@@ -98,7 +100,7 @@ function failedSend(string $channel = 'vendor-hook', string $body = '{"sku":"ABC
  */
 function failRunOf(MessageModel $message): void
 {
-    RunModel::query()->whereKey($message->run_id)->update(['status' => RunStatus::Failed]);
+    RunModel::query()->whereKey($message->started_run_id)->update(['status' => RunStatus::Failed]);
 }
 
 /**
@@ -127,10 +129,10 @@ it('replays an inbound message unchanged through its channel\'s flow, as a new r
         ->assertJsonPath('data.channel', 'supplier-feed');
 
     $replay = MessageModel::query()->findOrFail($response->json('data.id'));
-    $run = RunModel::query()->findOrFail($replay->run_id);
+    $run = RunModel::query()->findOrFail($replay->started_run_id);
 
     expect($replay->id)->not->toBe($original->id)
-        ->and($run->id)->not->toBe($original->run_id)
+        ->and($run->id)->not->toBe($original->started_run_id)
         ->and($run->trigger)->toBe(RunTrigger::Channel)
         ->and($run->status)->toBe(RunStatus::Completed)
         ->and(app(Impex::class)->result($run))->toBe(['received' => ['sku' => 'ABC-1']])
@@ -159,7 +161,7 @@ it('replays an inbound message with an edited body, which the new run receives',
     $replay = MessageModel::query()->findOrFail($response->json('data.id'));
 
     expect(app(Impex::class)->body($replay))->toBe("{\n  \"sku\": \"ABC-2\"\n}")
-        ->and(app(Impex::class)->result($replay->run))->toBe(['received' => ['sku' => 'ABC-2']])
+        ->and(app(Impex::class)->result($replay->startedRun))->toBe(['received' => ['sku' => 'ABC-2']])
         ->and(ledgerRow($original))->toBe($before)
         ->and(app(Impex::class)->body($original->refresh()))->toBe('{"sku":"ABC-1"}');
 });
@@ -187,7 +189,6 @@ it('replays an outbound message through its channel\'s transport, signed and to 
     $response = $this->postJson(route('impex.messages.replay', $original), ['body' => '{"sku":"ABC-9"}'])
         ->assertCreated()
         ->assertJsonPath('data.direction', 'outbound')
-        ->assertJsonPath('data.status_code', 202)
         ->assertJsonPath('data.replayed_from_id', $original->id)
         ->assertJsonPath('data.body_edited', true);
 
@@ -201,6 +202,8 @@ it('replays an outbound message through its channel\'s transport, signed and to 
     $replay = MessageModel::query()->findOrFail($response->json('data.id'));
 
     expect(app(Impex::class)->body($replay))->toBe('{"sku":"ABC-9"}')
+        ->and($replay->status_code)->toBe(202)
+        ->and($replay->started_run_id)->not->toBe($original->started_run_id)
         ->and($replay->endpoint)->toBe($original->endpoint)
         ->and(ledgerRow($original))->toBe($before);
 });

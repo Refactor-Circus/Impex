@@ -72,6 +72,16 @@ final class ArtifactModel extends Model
     }
 
     /**
+     * Delete the artifact and its object now, before its retention is up.
+     */
+    public function discard(): void
+    {
+        Storage::disk($this->disk)->delete($this->path);
+
+        $this->delete();
+    }
+
+    /**
      * @return Builder<ArtifactModel>
      */
     public function prunable(): Builder

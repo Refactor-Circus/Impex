@@ -1,6 +1,6 @@
-import { t as e } from "./ImpexChannelFields-BefAUWod.js";
+import { t as e } from "./ImpexChannelFields-Cz9UKrnf.js";
 import { t } from "./ImpexFlash-0zPnKlOX.js";
-import { S as n, d as r, h as i, l as a, n as o, u as s } from "./shared-_UUfUMm3.js";
+import { d as n, l as r, m as i, n as a, u as o, x as s } from "./shared-DZX6gqky.js";
 import { AtriumIntegrationScreen as c, AtriumPageHeader as l, integrationData as u, useAtriumIntegration as d } from "@refactor-circus/atrium";
 import { UButton as f, UCard as p, UForm as m, UFormField as h, UInput as g, USelect as _ } from "@refactor-circus/atrium/ui";
 import { computed as v, createElementBlock as y, createElementVNode as b, createTextVNode as x, createVNode as S, defineComponent as C, openBlock as w, reactive as T, toDisplayString as E, unref as D, withCtx as O } from "vue";
@@ -13,17 +13,17 @@ var j = {
 }, M = { class: "space-y-4" }, N = { class: "flex flex-wrap items-start gap-3" }, P = /* @__PURE__ */ C({
 	__name: "create",
 	setup(C) {
-		let { t: P } = k(), F = A(), { client: I } = d("impex"), L = n(), R = T({
+		let { t: P } = k(), F = A(), { client: I } = d("impex"), L = s(), R = T({
 			name: "",
 			direction: "inbound",
-			...r()
-		}), z = v(() => o.map((e) => ({
+			...n()
+		}), z = v(() => a.map((e) => ({
 			label: P(`impex.directions.${e}`),
 			value: e
 		})));
 		async function B() {
 			if (!I) return;
-			let e = a(R);
+			let e = r(R);
 			if (e === null) {
 				L.invalid("options", P("impex.channel.options_invalid"));
 				return;
@@ -34,7 +34,7 @@ var j = {
 				...e
 			});
 			await L.run(async () => u(await I.POST("/channels", { body: t })), async (e) => {
-				await F.push(s(e.data.name));
+				await F.push(o(e.data.name));
 			});
 		}
 		return (n, r) => {

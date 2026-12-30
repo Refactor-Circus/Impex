@@ -145,6 +145,8 @@ actually exists.
 | `Channel\Contracts\SignatureValidator` | Verifying an inbound request — every upstream signs differently |
 | `Channel\Contracts\ChannelProfile` | Deciding which inbound requests become runs |
 | `Channel\Contracts\Transport` | How bytes leave: http, mail, file, or yours |
+| `Channel\Contracts\ChannelHandler` | Which flow a channel's message starts, in either direction |
+| `Run\Contracts\DoNotRetry` | Marks an exception another attempt cannot fix |
 | `Channel\Contracts\Signer` | Signing an outbound body |
 | `Subscription\Contracts\Stream` | A source of change subscribers follow (via `AbstractStream`) |
 | `Subscription\Contracts\SubscriptionMatcher` | Which filtered subscriptions a changed subject falls into |
@@ -193,49 +195,37 @@ subscription and never changes.
 
 ## Custom transports
 
+A transport says where a message is going and sends it once. Impex does the
+rest: it records the message before, writes the result after, applies the body
+policy and retries.
+
 ```php
 use RefactorCircus\Impex\Domains\Channel\Contracts\Transport;
 use RefactorCircus\Impex\Domains\Channel\Data\ChannelConfig;
 use RefactorCircus\Impex\Domains\Channel\Data\OutboundMessage;
-use RefactorCircus\Impex\Domains\Channel\Data\Receipt;
-use RefactorCircus\Impex\Domains\Message\Enums\Direction;
-use RefactorCircus\Impex\Domains\Message\Services\MessageRecorder;
-use Throwable;
+use RefactorCircus\Impex\Domains\Channel\Data\TransportResult;
+use RefactorCircus\Impex\Domains\Channel\Exceptions\ChannelUnavailableException;
 
 final class SqsTransport implements Transport
 {
-    public function __construct(
-        private readonly SqsClient $sqs,
-        private readonly MessageRecorder $recorder,
-    ) {}
+    public function __construct(private readonly SqsClient $sqs) {}
 
-    public function send(ChannelConfig $channel, OutboundMessage $message): Receipt
+    // As the ledger shows it, so without secrets. Asked when the message is
+    // accepted: throw when the channel does not say where.
+    public function endpoint(ChannelConfig $channel, OutboundMessage $message): string
     {
-        $queue = $message->endpoint ?? (string) $channel->option('queue_url');
-        $startedAt = microtime(true);
-        $error = null;
+        return $message->endpoint ?? $channel->option('queue_url')
+            ?? throw ChannelUnavailableException::missingOption($channel->name, 'queue_url');
+    }
 
-        try {
-            $this->sqs->sendMessage(['QueueUrl' => $queue, 'MessageBody' => (string) $message->body]);
-        } catch (Throwable $e) {
-            $error = ['message' => $e->getMessage(), 'class' => $e::class];
-        }
+    public function send(ChannelConfig $channel, OutboundMessage $message): TransportResult
+    {
+        $answer = $this->sqs->sendMessage([
+            'QueueUrl' => $this->endpoint($channel, $message),
+            'MessageBody' => (string) $message->body,
+        ]);
 
-        // Record success and failure alike: the ledger answers "did we send it?".
-        $recorded = $this->recorder->record(
-            direction: Direction::Outbound,
-            channel: $channel->name,
-            transport: 'sqs',
-            endpoint: $queue,
-            body: $message->body,
-            runId: $message->link('run_id'),
-            stepId: $message->link('step_id'),
-            durationMs: (int) round((microtime(true) - $startedAt) * 1000),
-            error: $error,
-            deliveryId: $message->link('delivery_id'),
-        );
-
-        return new Receipt(successful: $error === null, messageId: (string) $recorded->getKey(), error: $error);
+        return TransportResult::sent(response: $answer['MessageId']);
     }
 }
 ```
@@ -249,9 +239,16 @@ Impex::transports()->extend('sqs', fn ($app) => $app->make(SqsTransport::class))
 'order-bus' => ['direction' => 'outbound', 'transport' => 'sqs', 'options' => ['queue_url' => env('ORDER_BUS_URL')]],
 ```
 
-Return a failed receipt rather than throwing for a send that did not go
-through; throw only when the channel cannot send at all. The recorder applies
-the channel's body policy for you.
+- `TransportResult::sent()` takes what you know: `statusCode`, `response`,
+  `endpoint` (when only known by now), `method` and `headers` (kept as the
+  channel's `store_headers` allows).
+- `TransportResult::failed($error, …)` takes an exception, an array or a
+  string. An exception you do not catch counts as a failed attempt too.
+- Pass `retryable: false` for an answer that will never change, such as a
+  refused payload. An exception that implements `Run\Contracts\DoNotRetry` says
+  the same.
+- The same message may be sent twice. `$message->link('message_id')` is the same
+  on every attempt: send it along where the other side can dedupe by it.
 
 ## Signers and signature validators
 

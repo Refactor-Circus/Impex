@@ -25,6 +25,10 @@ final readonly class ChannelConfig
      * @param  array<string, mixed>  $options  Transport settings: a URL, a
      *                                         mailer, a disk.
      * @param  array<string, mixed>  $credentials  Secrets. Never rendered.
+     * @param  string|null  $flowHandler  A ChannelHandler class that picks the
+     *                                    flow from the message.
+     * @param  array<string, mixed>|null  $retry  `tries` and `backoff`; null
+     *                                            for `impex.outbound.retry`.
      */
     public function __construct(
         public string $name,
@@ -46,6 +50,8 @@ final readonly class ChannelConfig
         public ?string $id = null,
         public ?string $ownerType = null,
         public ?string $ownerId = null,
+        public ?string $flowHandler = null,
+        public ?array $retry = null,
     ) {}
 
     /**
@@ -79,6 +85,8 @@ final readonly class ChannelConfig
             credentials: $credentials,
             bodyPolicy: BodyPolicy::tryFrom(self::string($config, 'body_policy') ?? 'all') ?? BodyPolicy::All,
             status: ChannelStatus::tryFrom(self::string($config, 'status') ?? 'active') ?? ChannelStatus::Active,
+            flowHandler: self::string($config, 'flow_handler'),
+            retry: self::settings($config, 'retry'),
         );
     }
 
@@ -113,6 +121,8 @@ final readonly class ChannelConfig
             id: $channel->id,
             ownerType: $channel->owner_type,
             ownerId: $channel->owner_id,
+            flowHandler: self::string($options, 'flow_handler'),
+            retry: self::settings($options, 'retry'),
         );
     }
 
@@ -196,12 +206,30 @@ final readonly class ChannelConfig
             'body_policy' => $this->bodyPolicy->value,
             'verifies_signatures' => $this->verifiesSignatures(),
             'flow' => $this->flow,
+            'flow_handler' => $this->flowHandler,
+            'retry' => $this->retry,
             'path' => $this->path,
             'options' => $this->options,
             'stored' => $this->isStored(),
             'owner_type' => $this->ownerType,
             'owner_id' => $this->ownerId,
         ];
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $values
+     * @return array<string, mixed>|null
+     */
+    private static function settings(array $values, string $key): ?array
+    {
+        $value = $values[$key] ?? null;
+
+        if (! is_array($value) || $value === []) {
+            return null;
+        }
+
+        /** @var array<string, mixed> $value */
+        return $value;
     }
 
     /**

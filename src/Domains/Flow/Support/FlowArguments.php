@@ -253,6 +253,17 @@ final class FlowArguments
     }
 
     /**
+     * Whether the flow's `handle()` takes any argument at all. A message's
+     * payload is not handed to one that takes none, so its run keeps no copy.
+     *
+     * @param  class-string  $flow
+     */
+    public static function takesAny(string $flow): bool
+    {
+        return self::parameters($flow) !== [];
+    }
+
+    /**
      * @param  class-string  $flow
      * @return array<int, ReflectionParameter>
      */

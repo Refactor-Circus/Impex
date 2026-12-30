@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace RefactorCircus\Impex\Domains\Channel\Exceptions;
 
+use RefactorCircus\Impex\Domains\Run\Contracts\DoNotRetry;
 use RefactorCircus\Impex\Exceptions\ImpexException;
 
 /**
  * A channel was handed something other than a JSON payload. Every channel,
  * whatever its transport, carries JSON only.
  */
-final class NonJsonPayloadException extends ImpexException
+final class NonJsonPayloadException extends ImpexException implements DoNotRetry
 {
     /** Where a stream stopped being JSON, in bytes from its start. */
     public ?int $offset = null;

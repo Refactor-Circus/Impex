@@ -2,7 +2,7 @@
 import ImpexFlash from '../../components/ImpexFlash.vue'
 import ImpexState from '../../components/ImpexState.vue'
 import ImpexStatusBadge from '../../components/ImpexStatusBadge.vue'
-import { endpointOf, formatDate, isOn, messagePath, NUMERIC_COLUMN, useImpexAction, useImpexResource } from '../../components/shared'
+import { endpointOf, formatDate, messagePath, NUMERIC_COLUMN, useImpexAction, useImpexResource } from '../../components/shared'
 import type { AtriumDetailsItem } from '@refactor-circus/atrium'
 import type { components } from '../../../../client/src/schema'
 import type { TableColumn } from '@refactor-circus/atrium/ui'
@@ -114,9 +114,7 @@ async function ping(): Promise<void> {
     async (answer) => {
       await reload()
 
-      return isOn(answer.data.successful)
-        ? t('impex.subscription.ping_succeeded')
-        : t('impex.subscription.ping_failed', { error: String(answer.data.error ?? '') })
+      return t('impex.subscription.ping_queued', { id: answer.data.message_id })
     }
   )
 }
