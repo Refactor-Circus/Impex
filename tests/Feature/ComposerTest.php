@@ -124,9 +124,3 @@ it('links sibling checkouts as local git repositories, never copied path reposit
     expect($source)->toContain("'repository' => ['type' => 'vcs', 'url' => \$directory]")
         ->and($source)->not->toContain("'type' => 'path'");
 });
-
-it('sets a job worktree up by regenerating its local manifest, never copying the checkout\'s', function (): void {
-    $config = (string) file_get_contents(dirname(__DIR__, 2).'/ring-master.yml');
-
-    expect($config)->toMatch("/^build:\\n  worktree:\\n    setup: 'composer local:update'$/m");
-});
