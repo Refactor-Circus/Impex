@@ -108,7 +108,10 @@ writes and the other reads the winner's row back instead of failing.
 
 Set `idempotency_header` and a redelivered webhook returns the original message
 and run instead of starting a second one. The run is started under the same key,
-and a run's key is unique per flow.
+and a run's key is unique per flow. A key that would not fit its column (over
+191 characters, or not UTF-8) is stored as `sha256:` and its hash, so two long
+keys never look like one delivery; a key that starts with `sha256:` is hashed
+too.
 
 ### Signature validation
 

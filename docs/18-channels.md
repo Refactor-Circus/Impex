@@ -64,7 +64,7 @@ touches the database. Stored inbound channels are served by the generic
 | `signature_validator` | `HmacSha256Validator` | Inbound: how a request proves its sender. |
 | `profile` | `ProcessEverything` | Inbound: which requests start a run. |
 | `flow` | `null` | Inbound: the flow a request starts. |
-| `idempotency_header` | `null` | Inbound: header carrying the sender's dedupe key. |
+| `idempotency_header` | `null` | Inbound: header carrying the sender's dedupe key. A key over 191 characters is stored as `sha256:` and its hash. |
 | `store_headers` | `[]` | Headers kept in the ledger. `['*']` keeps everything, deliberately. |
 | `queue` | `null` | Reserved; not read by the engine. |
 | `path` | `null` | Inbound, configured only: a custom path, default `channels/{name}`. |

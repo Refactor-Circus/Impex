@@ -13,6 +13,7 @@ use RefactorCircus\Impex\Domains\Flow\Exceptions\DisabledFlowException;
 use RefactorCircus\Impex\Domains\Message\Enums\Direction;
 use RefactorCircus\Impex\Domains\Message\Services\InboundProcessor;
 use RefactorCircus\Impex\Domains\Message\Services\MessageRecorder;
+use RefactorCircus\Impex\Domains\Message\Support\IdempotencyKey;
 use RefactorCircus\Impex\Domains\Run\Models\RunModel;
 
 /**
@@ -142,6 +143,6 @@ final class ReceiveMessageController
 
         $value = $request->header($header);
 
-        return is_string($value) && $value !== '' ? $value : null;
+        return is_string($value) && $value !== '' ? IdempotencyKey::bounded($value) : null;
     }
 }

@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Http;
 use RefactorCircus\Impex\Domains\Message\Enums\Direction;
 use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
 use RefactorCircus\Impex\Domains\Run\Enums\RunStatus;
+use RefactorCircus\Impex\Domains\Run\Models\RunModel;
 use RefactorCircus\Impex\Impex;
 use RefactorCircus\Impex\Tests\Fixtures\Calls;
 use RefactorCircus\Impex\Tests\Fixtures\PayloadFlow;
@@ -130,6 +131,29 @@ it('dedupes a redelivered webhook by its idempotency header', function (): void 
 
     expect(MessageModel::query()->count())->toBe(1)
         ->and(Calls::count('ingest'))->toBe(1);
+});
+
+it('keeps long idempotency keys apart and within their column', function (): void {
+    [$body, $signature] = sign(['sku' => 'ABC-1']);
+    $send = fn (string $key) => $this->call('POST', '/impex/channels/supplier-feed', server: [
+        'CONTENT_TYPE' => 'application/json',
+        'HTTP_X_SIGNATURE' => $signature,
+        'HTTP_X_REQUEST_ID' => $key,
+    ], content: $body)->assertStatus(202);
+
+    // Alike for their first 300 characters.
+    $first = str_repeat('k', 300).'1';
+    $second = str_repeat('k', 300).'2';
+
+    foreach ([$first, $second, $first] as $key) {
+        $send($key);
+    }
+
+    $keys = MessageModel::query()->pluck('idempotency_key')->all();
+
+    expect($keys)->toEqualCanonicalizing(['sha256:'.hash('sha256', $first), 'sha256:'.hash('sha256', $second)])
+        ->and(RunModel::query()->pluck('idempotency_key')->all())->toEqualCanonicalizing($keys)
+        ->and(Calls::count('ingest'))->toBe(2);
 });
 
 it('records outbound calls against the ledger', function (): void {
