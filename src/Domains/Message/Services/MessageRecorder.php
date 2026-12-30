@@ -58,6 +58,8 @@ final class MessageRecorder
      *                                       kept (from its spool) as any body.
      * @param  string|null  $id  The row's id, when the caller needs it first.
      * @param  string|null  $envelope  What it takes to send it later, encrypted.
+     * @param  string|null  $builder  The class that builds what it sends, when
+     *                                the body is only a reference.
      */
     public function record(
         Direction $direction,
@@ -80,6 +82,7 @@ final class MessageRecorder
         ?StreamedBody $streamed = null,
         ?string $id = null,
         ?string $envelope = null,
+        ?string $builder = null,
     ): MessageModel {
         $body ??= '';
         $size = $bytes ?? ($streamed === null ? strlen($body) : $streamed->bytes);
@@ -116,6 +119,7 @@ final class MessageRecorder
             'replayed_by_id' => null,
             'body_edited' => false,
             'envelope' => $envelope,
+            'builder' => $builder,
             'response_preview' => null,
             'sent_at' => null,
             'occurred_at' => $now,

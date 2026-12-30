@@ -76,4 +76,12 @@ final readonly class TransportResult
             headers: $headers,
         );
     }
+
+    /**
+     * The same result, saying where the message went.
+     */
+    public function to(string $endpoint): self
+    {
+        return new self($this->successful, $this->statusCode, $this->error, $this->response, $this->retryable, $endpoint, $this->method, $this->headers);
+    }
 }

@@ -330,6 +330,11 @@ its own action (an SDK, a Saloon client) calls
 message looks unsent for good; sending to the
 channel that started the flow is refused as a loop (`ChannelLoopException`).
 
+A payload with personal data that may be deleted before it is sent, or that must
+not be stored in the ledger, is sent as a reference (ids) with
+`new OutboundMessage(body: …, builder: MyBuilder::class)`; the `MessageBuilder`
+builds the payload at each attempt.
+
 A custom transport implements `endpoint()` and `send(): TransportResult`
 (`TransportResult::sent()` / `::failed()`), and never records: Impex does.
 

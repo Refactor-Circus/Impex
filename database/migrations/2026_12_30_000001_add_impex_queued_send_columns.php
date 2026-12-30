@@ -14,8 +14,9 @@ use RefactorCircus\Impex\Support\Tables;
  * A message names two runs: `run_id`, the run that caused it, and
  * `started_run_id`, the run it started. Before this an inbound message kept
  * the run it started in `run_id`, so those move over. `envelope` holds,
- * encrypted, how an accepted message is to be sent until it has been. A
- * step's `backoff` is how long it waits between attempts.
+ * encrypted, how an accepted message is to be sent until it has been, and
+ * `builder` the class that builds what it sends, when its body is only a
+ * reference. A step's `backoff` is how long it waits between attempts.
  */
 return new class extends Migration
 {
@@ -24,6 +25,7 @@ return new class extends Migration
         Schema::table(Tables::name('messages'), function (Blueprint $table): void {
             $table->ulid('started_run_id')->nullable()->index(Tables::name('messages').'_started_run_id_index');
             $table->longText('envelope')->nullable();
+            $table->string('builder')->nullable();
             $table->text('response_preview')->nullable();
             $table->timestamp('sent_at')->nullable();
         });
@@ -42,7 +44,7 @@ return new class extends Migration
 
             Schema::table(Tables::name('messages'), function (Blueprint $table): void {
                 $table->dropIndex(Tables::name('messages').'_started_run_id_index');
-                $table->dropColumn(['started_run_id', 'envelope', 'response_preview', 'sent_at']);
+                $table->dropColumn(['started_run_id', 'envelope', 'builder', 'response_preview', 'sent_at']);
             });
         }
 

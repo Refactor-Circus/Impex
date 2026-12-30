@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace RefactorCircus\Impex\Domains\Channel\Data;
 
 use JsonException;
+use RefactorCircus\Impex\Domains\Channel\Contracts\MessageBuilder;
 
 /**
  * One thing to send through an outbound channel: a JSON payload, whole or
@@ -32,6 +33,9 @@ final readonly class OutboundMessage
      * @param  array{run_id?: string|null, step_id?: string|null, delivery_id?: string|null, message_id?: string|null}  $links
      *                                                                                                                          The work that caused it: sent from inside a flow, the run and
      *                                                                                                                          step are filled in. Impex sets `message_id`, the ledger row.
+     * @param  class-string<MessageBuilder>|null  $builder  Builds what is sent, at each
+     *                                                      attempt, from the body, which is
+     *                                                      then only a reference to it.
      */
     public function __construct(
         public ?string $body = null,
@@ -42,6 +46,7 @@ final readonly class OutboundMessage
         public ?string $id = null,
         public ?string $idempotencyKey = null,
         public array $links = [],
+        public ?string $builder = null,
     ) {}
 
     /**
@@ -102,6 +107,7 @@ final readonly class OutboundMessage
             id: $this->id,
             idempotencyKey: $this->idempotencyKey,
             links: $this->links,
+            builder: $this->builder,
         );
     }
 
@@ -124,6 +130,7 @@ final readonly class OutboundMessage
             id: $this->id,
             idempotencyKey: $this->idempotencyKey,
             links: $merged,
+            builder: $this->builder,
         );
     }
 

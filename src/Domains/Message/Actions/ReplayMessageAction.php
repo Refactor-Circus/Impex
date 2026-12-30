@@ -209,6 +209,7 @@ final class ReplayMessageAction
             endpoint: $this->endpoint($message),
             method: $message->method,
             links: ['run_id' => $message->run_id, 'step_id' => $message->step_id],
+            builder: $message->builder,
         );
 
         return DB::transaction(function () use ($channel, $outgoing, $message, $edited, $actor): MessageModel {

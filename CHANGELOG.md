@@ -21,6 +21,7 @@ Outbound channels now work as inbound ones do: the message is recorded first, th
 - Channels in both directions start the flow they name (`flow`) or the one a `ChannelHandler` picks (`flow_handler`). An outbound channel with neither runs the built-in `impex:send` flow. A flow sends the message that started it with `$this->deliver()`, and reads its id with `$this->messageId()`.
 - `$this->deliver(MyDelivery::class)` sends through an action of the application's own that wraps `DeliverMessage`.
 - A channel's flow whose `handle()` takes no argument is not given the payload, so its run keeps no copy of the body.
+- `OutboundMessage::$builder` names a `MessageBuilder` that builds the payload at each attempt from a reference, which is all the ledger then holds.
 - `Impex::report($messageId, TransportResult $result)` writes the outcome of a send on its message, for a channel flow that sends with an action of its own instead of `$this->deliver()`.
 - `OutboundMessage::idempotencyKey` is honoured: the same key on a channel is one message and one run.
 - Messages have `started_run_id`, `sent_at` and `response_preview`; the API, MCP, client and Atrium's message page show them. The `run` filter matches the run that caused a message and the one it started.

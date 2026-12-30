@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 use RefactorCircus\Impex\Database\Factories\MessageFactory;
 use RefactorCircus\Impex\Domains\Artifact\Models\ArtifactModel;
+use RefactorCircus\Impex\Domains\Channel\Contracts\MessageBuilder;
 use RefactorCircus\Impex\Domains\Message\Enums\Direction;
 use RefactorCircus\Impex\Domains\Run\Enums\RunStatus;
 use RefactorCircus\Impex\Domains\Run\Models\RunModel;
@@ -47,6 +48,7 @@ use RefactorCircus\Keystone\Models\Concerns\DispatchesModelEvents;
  * @property string|null $replayed_by_id
  * @property bool $body_edited
  * @property array<string, mixed>|null $envelope
+ * @property class-string<MessageBuilder>|null $builder Builds what it sends from its body.
  * @property string|null $response_preview
  * @property Carbon|null $sent_at When its transport got it across.
  * @property Carbon $occurred_at
@@ -104,6 +106,7 @@ final class MessageModel extends Model
         'replayed_by_id',
         'body_edited',
         'envelope',
+        'builder',
         'response_preview',
         'sent_at',
         'occurred_at',

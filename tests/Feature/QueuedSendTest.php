@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use RefactorCircus\Impex\Domains\Artifact\Models\ArtifactModel;
 use RefactorCircus\Impex\Domains\Channel\Contracts\ChannelHandler;
+use RefactorCircus\Impex\Domains\Channel\Contracts\MessageBuilder;
 use RefactorCircus\Impex\Domains\Channel\Data\ChannelConfig;
 use RefactorCircus\Impex\Domains\Channel\Data\OutboundMessage;
 use RefactorCircus\Impex\Domains\Channel\Data\TransportResult;
@@ -16,6 +17,7 @@ use RefactorCircus\Impex\Domains\Channel\Exceptions\ChannelUnavailableException;
 use RefactorCircus\Impex\Domains\Flow\Models\FlowOverrideModel;
 use RefactorCircus\Impex\Domains\Flow\Services\FlowRegistry;
 use RefactorCircus\Impex\Domains\Flow\Support\Flow;
+use RefactorCircus\Impex\Domains\Message\Actions\ReplayMessageAction;
 use RefactorCircus\Impex\Domains\Message\Exceptions\MessageRefusedException;
 use RefactorCircus\Impex\Domains\Message\Flows\DeliverMessage;
 use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
@@ -46,6 +48,19 @@ final class ShipOrderFlow extends Flow
         $sent = $this->deliver()->run();
 
         return ['order' => $order['order'] ?? null, 'message' => $this->messageId(), 'status' => $sent['status_code'] ?? null];
+    }
+}
+
+final class LatestOrder implements MessageBuilder
+{
+    /** @var array<int, array<string, mixed>> */
+    public static array $orders = [];
+
+    public function build(ChannelConfig $channel, OutboundMessage $reference): ?OutboundMessage
+    {
+        $order = self::$orders[json_decode((string) $reference->body, true)['order']] ?? null;
+
+        return $order === null ? null : OutboundMessage::json($order, ['X-Built' => 'yes'], endpoint: 'https://vendor.test/orders');
     }
 }
 
@@ -528,6 +543,63 @@ it('refuses to replay a message that is still being sent', function (): void {
     $this->postJson(route('impex.messages.replay', $receipt->messageId))
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['message' => 'still being sent']);
+});
+
+it('builds what it sends at each attempt from the reference it holds', function (): void {
+    LatestOrder::$orders = [7 => ['customer' => 'Ada Marker']];
+    Http::fake(['vendor.test/*' => function () {
+        // Changed between the attempts.
+        $answer = Http::response([], LatestOrder::$orders[7] === ['customer' => null] ? 200 : 503);
+        LatestOrder::$orders[7] = ['customer' => null];
+
+        return $answer;
+    }]);
+
+    $receipt = app(Impex::class)->send('hook', new OutboundMessage(body: '{"order":7}', builder: LatestOrder::class));
+    $message = messageOf($receipt->messageId);
+
+    expect(Http::recorded()->map(fn (array $pair): string => $pair[0]->body())->all())->toBe(['{"customer":"Ada Marker"}', '{"customer":null}'])
+        ->and(Http::recorded()[0][0]->header('X-Built'))->toBe(['yes'])
+        ->and($message->sent_at)->not->toBeNull()
+        ->and($message->body)->toBe('{"order":7}')
+        ->and($message->endpoint)->toBe('https://vendor.test/orders');
+
+    foreach (['messages', 'runs', 'run_steps', 'artifacts'] as $table) {
+        expect(DB::table(Tables::name($table))->get()->toJson())->not->toContain('Ada Marker');
+    }
+});
+
+it('completes a message whose builder has nothing left to send, sending nothing', function (): void {
+    LatestOrder::$orders = [];
+    Http::fake();
+
+    $message = messageOf(app(Impex::class)->send('hook', new OutboundMessage(body: '{"order":7}', builder: LatestOrder::class))->messageId);
+
+    expect($message->failed())->toBeFalse()->and($message->sent_at)->not->toBeNull()->and($message->status_code)->toBeNull();
+    Http::assertNothingSent();
+});
+
+it('builds a replayed message again', function (): void {
+    LatestOrder::$orders = [7 => ['v' => 1]];
+    Http::fake(['vendor.test/*' => Http::sequence()->push([], 400)->push([], 200)]);
+    $failed = messageOf(app(Impex::class)->send('hook', new OutboundMessage(body: '{"order":7}', builder: LatestOrder::class))->messageId);
+
+    LatestOrder::$orders = [7 => ['v' => 2]];
+    $replay = app(ReplayMessageAction::class)->execute($failed);
+
+    expect($replay->refresh()->sent_at)->not->toBeNull()
+        ->and($replay->body)->toBe('{"order":7}')
+        ->and(Http::recorded()[1][0]->body())->toBe('{"v":2}');
+});
+
+it('refuses for good a message whose builder is no builder', function (): void {
+    Http::fake();
+    $message = messageOf(app(Impex::class)->send('hook', new OutboundMessage(body: '{}', builder: stdClass::class))->messageId);
+
+    expect($message->failed())->toBeTrue()
+        ->and($message->error['message'])->toContain('not a MessageBuilder')
+        ->and($message->startedRun?->steps()->sole()->attempts)->toBe(1);
+    Http::assertNothingSent();
 });
 
 it('leaves the flow registry unresolved at boot, so packages can register as it resolves', function (): void {

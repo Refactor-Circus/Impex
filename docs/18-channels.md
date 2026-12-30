@@ -344,9 +344,40 @@ serve several paths of the same upstream.
 | `id` | The message id; for HTTP it is the `webhook-id` the signer uses. |
 | `idempotencyKey` | One message and one run per key and channel. |
 | `links` | `run_id`, `step_id`, `delivery_id`: what caused it. Filled in inside a flow. |
+| `builder` | A `MessageBuilder` class that builds what is sent. See below. |
 
 `OutboundMessage::json($data, headers:, endpoint:, method:, id:, idempotencyKey:, links:)`
 encodes a JSON body and sets `Content-Type`.
+
+#### Building the payload when it is sent
+
+A message waits in the ledger until it is sent, its body with it, and a retry
+or a replay sends that same body. When the data may be deleted meanwhile, or
+must not be stored a second time (personal data, usually), send a reference and
+name a `MessageBuilder`:
+
+```php
+use RefactorCircus\Impex\Domains\Channel\Contracts\MessageBuilder;
+
+final class CustomerMessage implements MessageBuilder
+{
+    public function build(ChannelConfig $channel, OutboundMessage $reference): ?OutboundMessage
+    {
+        $customer = Customer::find(json_decode((string) $reference->body, true)['id']);
+
+        return $customer === null ? null : OutboundMessage::json($customer->toArray());
+    }
+}
+
+Impex::send('crm', new OutboundMessage(body: json_encode(['id' => $id]), builder: CustomerMessage::class));
+```
+
+The ledger, the runs and a flow's payload hold only the reference. Each attempt,
+a retry or a replay included, builds the payload again. `null` completes the
+message with nothing sent (`sent_at` is set, `status_code` is not). An exception
+from the builder is a failed attempt and its text is recorded, as is whatever
+the transport reports, so keep the data out of both. The class name is stored
+with the message: keep the class while messages that name it can still be sent.
 
 ### Transports
 

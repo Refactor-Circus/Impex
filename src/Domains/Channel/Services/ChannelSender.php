@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace RefactorCircus\Impex\Domains\Channel\Services;
 
 use GuzzleHttp\Psr7\Utils;
+use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\Crypt;
+use RefactorCircus\Impex\Domains\Channel\Contracts\MessageBuilder;
 use RefactorCircus\Impex\Domains\Channel\Data\ChannelConfig;
 use RefactorCircus\Impex\Domains\Channel\Data\OutboundMessage;
 use RefactorCircus\Impex\Domains\Channel\Data\SendResult;
@@ -46,6 +48,7 @@ final class ChannelSender
         private readonly TransportManager $transports,
         private readonly MessageRecorder $recorder,
         private readonly MessageSettler $settler,
+        private readonly Container $container,
     ) {}
 
     /**
@@ -171,6 +174,7 @@ final class ChannelSender
                 'headers' => $message->headers,
                 'streamed' => $stream !== null,
             ], JSON_THROW_ON_ERROR)) : null,
+            builder: $message->builder,
         );
     }
 
@@ -180,15 +184,10 @@ final class ChannelSender
     private function transmit(ChannelConfig $config, MessageModel $recorded, OutboundMessage $message): SendResult
     {
         $message = $message->linked(['message_id' => (string) $recorded->getKey()]);
-
-        if ($message->stream instanceof ValidatingStream) {
-            $message = $message->prepared($this->rewound($message->stream));
-        }
-
         $startedAt = microtime(true);
 
         try {
-            $result = $this->transports->driver($config->transport)->send($config, $message);
+            $result = $this->carry($config, $message);
         } catch (Throwable $e) {
             $result = TransportResult::failed($e);
         }
@@ -207,6 +206,55 @@ final class ChannelSender
         );
     }
 
+    private function carry(ChannelConfig $config, OutboundMessage $message): TransportResult
+    {
+        $transport = $this->transports->driver($config->transport);
+        $built = $message->builder === null ? $message : $this->build($config, $message, $message->builder);
+
+        if ($built === null) {
+            return TransportResult::sent();
+        }
+
+        if ($built->stream instanceof ValidatingStream) {
+            $built = $built->prepared($this->rewound($built->stream));
+        }
+
+        $result = $transport->send($config, $built);
+
+        // Where it goes may only be known once it is built.
+        return $message->builder === null || $result->endpoint !== null
+            ? $result
+            : $result->to($transport->endpoint($config, $built));
+    }
+
+    /**
+     * What a message that carries only a reference sends, built now.
+     */
+    private function build(ChannelConfig $config, OutboundMessage $reference, string $class): ?OutboundMessage
+    {
+        $builder = class_exists($class) ? $this->container->make($class) : null;
+
+        if (! $builder instanceof MessageBuilder) {
+            throw MessageRefusedException::noBuilder($class);
+        }
+
+        $built = $builder->build($config, $reference);
+
+        if ($built === null) {
+            return null;
+        }
+
+        return $this->checked($config, new OutboundMessage(
+            body: $built->body,
+            stream: $built->stream,
+            headers: [...$reference->headers, ...$built->headers],
+            endpoint: $built->endpoint ?? $reference->endpoint,
+            method: $built->method ?? $reference->method,
+            id: $built->id ?? $reference->id,
+            links: $reference->links,
+        ));
+    }
+
     /**
      * The message as it was accepted, read back from its row.
      */
@@ -223,6 +271,7 @@ final class ChannelSender
             method: is_string($envelope['method'] ?? null) ? $envelope['method'] : null,
             id: is_string($envelope['id'] ?? null) ? $envelope['id'] : null,
             links: ['run_id' => $message->run_id, 'step_id' => $message->step_id, 'delivery_id' => $message->delivery_id],
+            builder: $message->builder,
         );
 
         if (($envelope['streamed'] ?? false) === true) {
@@ -245,6 +294,7 @@ final class ChannelSender
             method: $message->method,
             id: $message->id,
             links: $message->links,
+            builder: $message->builder,
         );
     }
 
