@@ -43,7 +43,11 @@ class MessageServiceProvider extends ServiceProvider
     {
         $this->loadApiRoutesFrom(__DIR__.'/routes.php');
 
-        $this->app->make(FlowRegistry::class)->register(SendMessageFlow::SLUG, SendMessageFlow::class);
+        // Not resolved here: packages that boot later may still be waiting to
+        // register their flows when the registry is first resolved.
+        $this->callAfterResolving(FlowRegistry::class, function (FlowRegistry $flows): void {
+            $flows->register(SendMessageFlow::SLUG, SendMessageFlow::class);
+        });
 
         Event::listen([RunCompleted::class, RunFailed::class], [MessageSettler::class, 'handle']);
 

@@ -14,6 +14,7 @@ use RefactorCircus\Impex\Domains\Channel\Data\TransportResult;
 use RefactorCircus\Impex\Domains\Channel\Exceptions\ChannelLoopException;
 use RefactorCircus\Impex\Domains\Channel\Exceptions\ChannelUnavailableException;
 use RefactorCircus\Impex\Domains\Flow\Models\FlowOverrideModel;
+use RefactorCircus\Impex\Domains\Flow\Services\FlowRegistry;
 use RefactorCircus\Impex\Domains\Flow\Support\Flow;
 use RefactorCircus\Impex\Domains\Message\Exceptions\MessageRefusedException;
 use RefactorCircus\Impex\Domains\Message\Flows\DeliverMessage;
@@ -527,6 +528,14 @@ it('refuses to replay a message that is still being sent', function (): void {
     $this->postJson(route('impex.messages.replay', $receipt->messageId))
         ->assertUnprocessable()
         ->assertJsonValidationErrors(['message' => 'still being sent']);
+});
+
+it('leaves the flow registry unresolved at boot, so packages can register as it resolves', function (): void {
+    expect(app()->resolved(FlowRegistry::class))->toBeFalse();
+
+    app()->afterResolving(FlowRegistry::class, fn (FlowRegistry $flows) => $flows->register('late', ShipOrderFlow::class));
+    expect(app(FlowRegistry::class)->has('late'))->toBeTrue()
+        ->and(app(FlowRegistry::class)->has('impex:send'))->toBeTrue();
 });
 
 it('says why a run of the built-in flow started by hand has nothing to send', function (): void {
