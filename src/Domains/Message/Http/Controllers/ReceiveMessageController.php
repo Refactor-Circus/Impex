@@ -7,8 +7,10 @@ namespace RefactorCircus\Impex\Domains\Message\Http\Controllers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use RefactorCircus\Impex\Domains\Channel\Contracts\SignatureValidator;
+use RefactorCircus\Impex\Domains\Channel\Data\ChannelConfig;
 use RefactorCircus\Impex\Domains\Channel\Services\ChannelRegistry;
 use RefactorCircus\Impex\Domains\Channel\Support\JsonStreamValidator;
+use RefactorCircus\Impex\Domains\Channel\Support\SharedSecretValidator;
 use RefactorCircus\Impex\Domains\Flow\Exceptions\DisabledFlowException;
 use RefactorCircus\Impex\Domains\Message\Enums\Direction;
 use RefactorCircus\Impex\Domains\Message\Services\InboundProcessor;
@@ -68,7 +70,7 @@ final class ReceiveMessageController
             endpoint: $request->fullUrl(),
             body: $request->getContent(),
             method: $request->method(),
-            headers: $recorder->filterHeaders($request->headers->all(), $config->storeHeaders),
+            headers: $recorder->filterHeaders($this->headers($request, $config), $config->storeHeaders),
             signatureValid: $valid,
             error: match ($refusal) {
                 415 => ['message' => self::UNSUPPORTED_TYPE],
@@ -133,6 +135,24 @@ final class ReceiveMessageController
         }
 
         return JsonStreamValidator::accepts($request->getContent(), $kind) ? null : 422;
+    }
+
+    /**
+     * The request's headers, without the one that carries the channel's
+     * secret itself: that never belongs in the ledger, even with `['*']`.
+     *
+     * @return array<string, array<int, string|null>>
+     */
+    private function headers(Request $request, ChannelConfig $config): array
+    {
+        /** @var array<string, array<int, string|null>> $headers */
+        $headers = $request->headers->all();
+
+        if ($config->signatureValidator === SharedSecretValidator::class) {
+            unset($headers[strtolower($config->signatureHeader)]);
+        }
+
+        return $headers;
     }
 
     private function idempotencyKey(Request $request, ?string $header): ?string

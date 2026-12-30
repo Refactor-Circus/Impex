@@ -2,6 +2,10 @@
 
 ## [Unreleased](https://github.com/Refactor-Circus/Impex/compare/v4.0.1...HEAD)
 
+### Added
+
+- `SharedSecretValidator` for inbound channels whose sender cannot sign: the secret itself in `signature_header`, compared in constant time against every secret of the channel, refused when it has none. That header is never kept in the ledger, whatever `store_headers` says.
+
 ### Fixed
 
 - An inbound idempotency key over 191 characters (or not valid UTF-8) is stored as `sha256:` and its hash. Before, it failed the insert, or was cut short so that two different deliveries could be taken for one. Shorter keys are stored as they are, except one that starts with `sha256:`, which is hashed too.

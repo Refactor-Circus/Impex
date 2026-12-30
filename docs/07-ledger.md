@@ -115,9 +115,9 @@ too.
 
 ### Signature validation
 
-Two validators ship, `HmacSha256Validator` (the default) and
-`StandardWebhooksValidator`, and both accept any of the channel's secrets so a
-sender can rotate without a gap. See
+Three validators ship, `HmacSha256Validator` (the default),
+`StandardWebhooksValidator` and `SharedSecretValidator`, and all accept any of
+the channel's secrets so a sender can rotate without a gap. See
 [Channels](18-channels.md#inbound). Every other upstream signs differently:
 
 ```php
