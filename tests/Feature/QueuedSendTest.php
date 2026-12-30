@@ -10,10 +10,13 @@ use RefactorCircus\Impex\Domains\Artifact\Models\ArtifactModel;
 use RefactorCircus\Impex\Domains\Channel\Contracts\ChannelHandler;
 use RefactorCircus\Impex\Domains\Channel\Data\ChannelConfig;
 use RefactorCircus\Impex\Domains\Channel\Data\OutboundMessage;
+use RefactorCircus\Impex\Domains\Channel\Data\TransportResult;
 use RefactorCircus\Impex\Domains\Channel\Exceptions\ChannelLoopException;
 use RefactorCircus\Impex\Domains\Channel\Exceptions\ChannelUnavailableException;
 use RefactorCircus\Impex\Domains\Flow\Models\FlowOverrideModel;
 use RefactorCircus\Impex\Domains\Flow\Support\Flow;
+use RefactorCircus\Impex\Domains\Message\Exceptions\MessageRefusedException;
+use RefactorCircus\Impex\Domains\Message\Flows\DeliverMessage;
 use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
 use RefactorCircus\Impex\Domains\Run\Enums\RunStatus;
 use RefactorCircus\Impex\Domains\Run\Models\RunModel;
@@ -23,6 +26,7 @@ use RefactorCircus\Impex\Domains\Signal\Models\TimerModel;
 use RefactorCircus\Impex\Impex;
 use RefactorCircus\Impex\Jobs\DriveRun;
 use RefactorCircus\Impex\Jobs\ExecuteStep;
+use RefactorCircus\Impex\Support\Tables;
 use RefactorCircus\Impex\Tests\Fixtures\Calls;
 
 /*
@@ -68,6 +72,73 @@ final class SendOnFlow extends Flow
     }
 }
 
+final class OwnClient
+{
+    public function __construct(private readonly Impex $impex) {}
+
+    /**
+     * @param  array<string, mixed>  $order
+     */
+    public function execute(string $messageId, array $order, bool $report): string
+    {
+        $response = Http::post('https://erp.test/orders', $order);
+
+        if ($response->failed()) {
+            if ($report) {
+                $this->impex->report($messageId, TransportResult::failed('The ERP said no.', $response->status(), $response->body()));
+            }
+
+            throw new RuntimeException('The ERP said no.');
+        }
+
+        if ($report) {
+            $this->impex->report($messageId, TransportResult::sent($response->status(), $response->body(), endpoint: 'https://erp.test/orders'), 12);
+        }
+
+        return 'SO-1';
+    }
+}
+
+final class OwnClientFlow extends Flow
+{
+    /**
+     * @param  array<string, mixed>  $order
+     */
+    public function handle(array $order): mixed
+    {
+        return $this->action(OwnClient::class, $this->messageId(), $order, $order['report'] ?? true)->tries(2)->run();
+    }
+}
+
+final class LoudDelivery
+{
+    public static bool $sending = false;
+
+    public function __construct(private readonly DeliverMessage $deliver) {}
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function execute(string $messageId): array
+    {
+        self::$sending = true;
+
+        try {
+            return $this->deliver->execute($messageId);
+        } finally {
+            self::$sending = false;
+        }
+    }
+}
+
+final class WrappedFlow extends Flow
+{
+    public function handle(): mixed
+    {
+        return $this->deliver(LoudDelivery::class)->run();
+    }
+}
+
 final class ByKind implements ChannelHandler
 {
     public function flow(ChannelConfig $channel, MessageModel $message, array $payload): ?string
@@ -79,7 +150,7 @@ final class ByKind implements ChannelHandler
 beforeEach(function (): void {
     Calls::reset();
     config()->set('queue.default', 'sync');
-    config()->set('impex.flows', ['ship-order' => ShipOrderFlow::class, 'send-on' => SendOnFlow::class]);
+    config()->set('impex.flows', ['ship-order' => ShipOrderFlow::class, 'send-on' => SendOnFlow::class, 'own-client' => OwnClientFlow::class, 'wrapped' => WrappedFlow::class]);
 
     $http = ['direction' => 'outbound', 'transport' => 'http', 'options' => ['url' => 'https://vendor.test/hooks']];
 
@@ -89,6 +160,9 @@ beforeEach(function (): void {
         'private-hook' => [...$http, 'body_policy' => 'none', 'retry' => ['tries' => 2, 'backoff' => 0]],
         'orders' => [...$http, 'flow' => 'ship-order'],
         'picked' => [...$http, 'flow_handler' => ByKind::class],
+        'erp' => [...$http, 'flow' => 'own-client'],
+        'private-erp' => [...$http, 'flow' => 'own-client', 'body_policy' => 'none'],
+        'wrapped-hook' => [...$http, 'flow' => 'wrapped', 'body_policy' => 'none', 'retry' => ['tries' => 2, 'backoff' => 1]],
         'loop' => [...$http, 'flow' => 'send-on'],
         'there' => [...$http, 'flow_handler' => ByKind::class, 'flow' => 'send-on'],
         'feed' => ['direction' => 'inbound', 'flow_handler' => ByKind::class],
@@ -237,6 +311,92 @@ it('starts the channel\'s own flow, which delivers the message when it chooses',
     expect($run->flow)->toBe('ship-order')
         ->and(app(Impex::class)->result($run))->toBe(['order' => 'SO-1', 'message' => $receipt->messageId, 'status' => 201]);
     Http::assertSent(fn (Request $request): bool => $request->body() === '{"order":"SO-1"}');
+});
+
+it('sends through an action that wraps the send, with the channel\'s retries, and keeps no body in the run', function (): void {
+    $during = [];
+    Http::fake(['vendor.test/*' => function () use (&$during): mixed {
+        $during[] = LoudDelivery::$sending;
+
+        return Http::response([], count($during) === 1 ? 503 : 200);
+    }]);
+
+    $receipt = app(Impex::class)->send('wrapped-hook', ['who' => 'a private body']);
+
+    expect($during)->toBe([true, true])
+        ->and(LoudDelivery::$sending)->toBeFalse()
+        ->and(messageOf($receipt->messageId)->sent_at)->not->toBeNull();
+
+    foreach (['messages', 'runs', 'run_steps', 'artifacts'] as $table) {
+        expect(json_encode(DB::table(Tables::name($table))->get()))->not->toContain('a private body');
+    }
+});
+
+it('takes the outcome of a send the channel\'s flow made with its own client', function (): void {
+    Http::fake(['erp.test/*' => Http::sequence()->push('busy', 503)->push('{"number":"SO-1"}', 201)]);
+
+    $receipt = app(Impex::class)->send('erp', ['order' => 1]);
+    $message = messageOf($receipt->messageId);
+
+    expect($message->sent_at)->not->toBeNull()
+        ->and($message->status_code)->toBe(201)
+        ->and($message->response_preview)->toBe('{"number":"SO-1"}')
+        ->and($message->endpoint)->toBe('https://erp.test/orders')
+        ->and($message->duration_ms)->toBe(12)
+        ->and($message->error)->toBeNull()
+        ->and($message->failed())->toBeFalse()
+        ->and($message->getRawOriginal('envelope'))->toBeNull();
+
+    $this->travel(1)->hours();
+    $this->artisan('impex:tick');
+    Http::assertSentCount(2);
+});
+
+it('fails a message whose flow reported that its own client failed', function (): void {
+    Http::fake(['erp.test/*' => Http::response('no stock', 409)]);
+
+    $message = messageOf(app(Impex::class)->send('erp', ['order' => 1])->messageId);
+
+    expect($message->failed())->toBeTrue()
+        ->and($message->sent_at)->toBeNull()
+        ->and($message->status_code)->toBe(409)
+        ->and($message->error['message'])->toBe('The ERP said no.')
+        ->and($message->response_preview)->toBe('no stock');
+});
+
+it('does not send again for a flow that reports nothing, and shows only a failure of its run', function (int $status, bool $failed): void {
+    Http::fake(['erp.test/*' => Http::response([], $status)]);
+
+    $receipt = app(Impex::class)->send('erp', ['order' => 1, 'report' => false]);
+    $sent = Http::recorded()->count();
+
+    $this->travel(1)->hours();
+    $this->artisan('impex:tick');
+    $message = messageOf($receipt->messageId);
+
+    Http::assertSentCount($sent);
+    expect($message->sent_at)->toBeNull()
+        ->and($message->status_code)->toBeNull()
+        ->and($message->failed())->toBe($failed)
+        ->and($message->error['message'] ?? null)->toBe($failed ? 'Step [OwnClient] at sequence 0 failed: The ERP said no.' : null);
+})->with([[200, false], [500, true]]);
+
+it('keeps a message sent when a repeat reports a failure, and applies the body policy to a late report', function (): void {
+    Http::fake(['erp.test/*' => Http::response('ok')]);
+    $impex = app(Impex::class);
+    $id = $impex->send('private-erp', ['order' => 1, 'report' => false])->messageId;
+
+    $impex->report($id, TransportResult::sent(200, 'a private answer'));
+    $impex->report($id, TransportResult::failed('late', 500));
+
+    expect(messageOf($id)->sent_at)->not->toBeNull()
+        ->and(messageOf($id)->status_code)->toBe(200)
+        ->and(messageOf($id)->error)->toBeNull()
+        ->and(messageOf($id)->response_preview)->toBeNull();
+
+    $inbound = MessageModel::factory()->create(['direction' => 'inbound']);
+    expect(fn () => $impex->report($inbound->id, TransportResult::sent()))->toThrow(MessageRefusedException::class, 'not an outbound')
+        ->and(fn () => $impex->report('gone', TransportResult::sent()))->toThrow(MessageRefusedException::class, 'no longer in the ledger');
 });
 
 it('lets a handler pick the flow, in both directions', function (): void {

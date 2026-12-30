@@ -324,7 +324,10 @@ twice.
 
 A channel in either direction starts its `flow`, or the one its `flow_handler`
 (a `ChannelHandler`) picks from the message. To do work around an outbound send,
-give the channel a flow that calls `$this->deliver()->run()`; sending to the
+give the channel a flow that calls `$this->deliver()->run()`. A flow that sends with
+its own action (an SDK, a Saloon client) calls
+`Impex::report($messageId, TransportResult::sent(…))` from that action, or the
+message looks unsent for good; sending to the
 channel that started the flow is refused as a loop (`ChannelLoopException`).
 
 A custom transport implements `endpoint()` and `send(): TransportResult`

@@ -12,11 +12,13 @@ use RefactorCircus\Impex\Domains\Artifact\Services\PayloadStore;
 use RefactorCircus\Impex\Domains\Batch\Models\BatchItemModel;
 use RefactorCircus\Impex\Domains\Channel\Data\OutboundMessage;
 use RefactorCircus\Impex\Domains\Channel\Data\Receipt;
+use RefactorCircus\Impex\Domains\Channel\Data\TransportResult;
 use RefactorCircus\Impex\Domains\Channel\Services\ChannelRegistry;
 use RefactorCircus\Impex\Domains\Channel\Services\TransportManager;
 use RefactorCircus\Impex\Domains\Flow\Exceptions\DisabledFlowException;
 use RefactorCircus\Impex\Domains\Flow\Services\FlowRegistry;
 use RefactorCircus\Impex\Domains\Message\Enums\Direction;
+use RefactorCircus\Impex\Domains\Message\Exceptions\MessageRefusedException;
 use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
 use RefactorCircus\Impex\Domains\Message\Services\MessageRecorder;
 use RefactorCircus\Impex\Domains\Message\Services\MessageSettler;
@@ -274,6 +276,25 @@ class Impex
         };
 
         return $this->outgoing->accept($channel, $message);
+    }
+
+    /**
+     * Say what came of an outbound message its channel's flow sent itself.
+     *
+     * For a flow that sends with an action of its own instead of
+     * `$this->deliver()`, such as one built on a vendor's client. Call it from
+     * that action, with the flow's `messageId()`: once per attempt, and throw
+     * after reporting a failure so that the step is retried. The outcome is
+     * written on the message as a transport's is. A message that got across
+     * stays sent.
+     *
+     * @param  int|null  $durationMs  How long the attempt took, when known.
+     *
+     * @throws MessageRefusedException when it is not an outbound message in the ledger
+     */
+    public function report(string $messageId, TransportResult $result, ?int $durationMs = null): MessageModel
+    {
+        return $this->outgoing->report($messageId, $result, $durationMs);
     }
 
     /**

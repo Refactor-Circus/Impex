@@ -32,7 +32,7 @@ Every outbound send is now queued, as inbound work already was. Run `php artisan
    A transport that recorded a scrubbed body no longer can: the body recorded is the one that is sent. Keep secrets in the channel's `credentials`, not in the message.
 5. **`run_id` on inbound messages** moved to `started_run_id`; `$message->run` is now `$message->startedRun`. The migration moves existing rows, a thousand at a time. Update queries, reports and API clients that read it. `run_id` still names the run that caused a message.
 6. **Ping** answers `202` with `message_id` and `run_id`.
-7. **Outbound channels with a `flow`.** The key was ignored on them; it now starts that flow, which must call `$this->deliver()` for the message to be sent. Remove it if it was left there by accident.
+7. **Outbound channels with a `flow`.** The key was ignored on them; it now starts that flow, which must call `$this->deliver()` for the message to be sent (or send it itself and call `Impex::report()`). Remove it if it was left there by accident.
 8. **`Impex::retry()`** refuses a run that was rolled back. Start a new run instead.
 9. **Published config.** Add `'retry' => ['tries' => 5, 'backoff' => [60, 300, 900, 3600]]` to `outbound` in a published `config/impex.php` to change it; without it the same values apply.
 10. **The TypeScript client** and Atrium's message page have the new fields; update them together with the package.

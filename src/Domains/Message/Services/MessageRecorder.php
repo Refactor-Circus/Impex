@@ -158,9 +158,10 @@ final class MessageRecorder
      * Write what came of an attempt on the message it was made for. The
      * latest attempt is the one that shows.
      *
+     * @param  int|null  $durationMs  Null when nobody measured it.
      * @param  array<int, string>  $storeHeaders
      */
-    public function finish(MessageModel $message, TransportResult $result, int $durationMs, array $storeHeaders): void
+    public function finish(MessageModel $message, TransportResult $result, ?int $durationMs, array $storeHeaders): void
     {
         $headers = $result->headers === null ? null : $this->filterHeaders($result->headers, $storeHeaders);
 

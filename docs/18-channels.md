@@ -160,7 +160,80 @@ final class ShipmentNotice extends Flow
 
 `$this->deliver()` is an ordinary step, so `tries()`, `backoff()` and
 `continueOnFailure()` apply. `$this->messageId()` is the ledger row that
-started the run. A flow that never calls `deliver()` never sends the message.
+started the run.
+
+To wrap the send itself, in the process that makes it, pass `deliver()` an
+action of your own that calls `DeliverMessage`:
+
+```php
+final class DeliverQuietly
+{
+    public function __construct(private readonly DeliverMessage $deliver, private readonly Tracking $tracking) {}
+
+    public function execute(string $messageId): array
+    {
+        return $this->tracking->paused(fn (): array => $this->deliver->execute($messageId));
+    }
+}
+
+$this->deliver(DeliverQuietly::class)->run();
+```
+
+A flow's arguments are kept with its run, outside the channel's body policy.
+A flow whose `handle()` takes no argument is not given the payload, so its run
+keeps no copy; use that where a body may hold personal data.
+
+#### Sending with a client of your own
+
+A flow need not use the channel's transport. One that sends with its own
+action, say through a vendor's SDK or a Saloon client, never calls
+`deliver()`, and tells Impex what came of it with `Impex::report()`:
+
+```php
+final class CreateSalesOrder
+{
+    public function __construct(private readonly ErpConnector $erp, private readonly Impex $impex) {}
+
+    public function execute(string $messageId, array $order): string
+    {
+        $response = $this->erp->send(new CreateOrderRequest($order));
+
+        if ($response->failed()) {
+            $this->impex->report($messageId, TransportResult::failed('The ERP refused the order.', $response->status(), $response->body()));
+
+            throw new RuntimeException('The ERP refused the order.');   // the step is retried
+        }
+
+        $this->impex->report($messageId, TransportResult::sent($response->status(), $response->body()));
+
+        return $response->json('number');
+    }
+}
+
+final class SalesOrderFlow extends Flow
+{
+    public function handle(array $order): string
+    {
+        return $this->action(CreateSalesOrder::class, $this->messageId(), $order)->tries(5)->backoff([60, 300])->run();
+    }
+}
+```
+
+Report from the action, not from `handle()`, which replays. `report()` writes
+`sent_at`, `status_code`, `response_preview`, `error` and the rest as a
+transport's result does; the latest attempt shows, except that a message that
+got across stays sent. It does not retry: the step's own `tries()` and
+`backoff()` do, not the channel's `retry`.
+
+**A flow that neither delivers nor reports leaves the message looking unsent**:
+its run completes, `failed()` is false and `sent_at` stays null. Nothing sends
+it again; `impex:tick` only starts runs that never started. A run that fails
+does mark its message failed, with the run's error, but without the status or
+the answer unless they were reported.
+
+The channel still names a registered transport, which supplies the message's
+`endpoint` in the ledger; `TransportResult`'s `endpoint:` and `method:` say
+where it really went.
 
 ## Outbound
 

@@ -28,6 +28,11 @@ final class MessageRefusedException extends ImpexException implements DoNotRetry
         return new self(sprintf('The ledger no longer has the body of the message [%s] (its channel\'s body policy, or an expired artifact), so it cannot be sent.', $messageId));
     }
 
+    public static function notOutbound(string $messageId): self
+    {
+        return new self(sprintf('The message [%s] is not an outbound one, so there is no send to report on.', $messageId));
+    }
+
     public static function noMessage(string $flow): self
     {
         return new self(sprintf('The run of [%s] was not started by a message, so it has nothing to deliver. Send through a channel with Impex::send().', $flow));

@@ -117,10 +117,12 @@ An exception that implements `Run\Contracts\DoNotRetry` fails the step at once,
 whatever attempts it has left. A step with several tries keeps what each one
 ran into under `error.attempts`.
 
-### `deliver(): ActionBuilder` and `messageId(): ?string`
+### `deliver(string $using = DeliverMessage::class): ActionBuilder` and `messageId(): ?string`
 
 For the flow of a channel. `messageId()` is the ledger message that started the
-run; `deliver()` is the step that sends it, for an outbound channel's flow. See
+run; `deliver()` is the step that sends it, for an outbound channel's flow. A
+flow that sends with an action of its own reports the outcome with
+`Impex::report()` instead. See
 [Flows and handlers](18-channels.md#flows-and-handlers).
 
 ### `optionalAction(string $class, mixed ...$arguments): ActionBuilder`

@@ -85,14 +85,20 @@ abstract class Flow
      * For the flow of an outbound channel, which decides when the message
      * goes and what happens around it. Retried as the channel says, unless
      * tries() or backoff() say otherwise here.
+     *
+     * To do something in the same process while the message is being sent,
+     * name an action of your own: its `execute(string $messageId)` calls
+     * DeliverMessage's and returns what that returned.
+     *
+     * @param  class-string  $using
      */
-    final protected function deliver(): ActionBuilder
+    final protected function deliver(string $using = DeliverMessage::class): ActionBuilder
     {
         $context = $this->context();
         $messageId = $context->messageId() ?? throw MessageRefusedException::noMessage($context->run->flow);
         $retry = app(OutboundProcessor::class)->retryPolicy($context->messageChannel() ?? '');
 
-        return $this->action(DeliverMessage::class, $messageId)->tries($retry->tries)->backoff($retry->backoff);
+        return $this->action($using, $messageId)->tries($retry->tries)->backoff($retry->backoff);
     }
 
     /**

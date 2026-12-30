@@ -9,6 +9,8 @@ use Illuminate\Http\Request;
 use RefactorCircus\Impex\Domains\Channel\Contracts\ChannelProfile;
 use RefactorCircus\Impex\Domains\Channel\Data\ChannelConfig;
 use RefactorCircus\Impex\Domains\Flow\Exceptions\DisabledFlowException;
+use RefactorCircus\Impex\Domains\Flow\Services\FlowRegistry;
+use RefactorCircus\Impex\Domains\Flow\Support\FlowArguments;
 use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
 use RefactorCircus\Impex\Domains\Run\Enums\RunTrigger;
 use RefactorCircus\Impex\Domains\Run\Models\RunModel;
@@ -28,6 +30,7 @@ final class InboundProcessor
     public function __construct(
         private readonly RunStarter $starter,
         private readonly ChannelFlows $flows,
+        private readonly FlowRegistry $catalogue,
         private readonly Container $container,
     ) {}
 
@@ -64,7 +67,7 @@ final class InboundProcessor
 
         return $this->starter->start(
             slug: $flow,
-            arguments: [$payload],
+            arguments: FlowArguments::takesAny($this->catalogue->class($flow)) ? [$payload] : [],
             trigger: RunTrigger::Channel,
             idempotencyKey: $message->idempotency_key,
             queue: $config->queue,

@@ -10,8 +10,13 @@ use RefactorCircus\Impex\Domains\Channel\Data\ChannelConfig;
 use RefactorCircus\Impex\Domains\Channel\Data\OutboundMessage;
 use RefactorCircus\Impex\Domains\Channel\Data\Receipt;
 use RefactorCircus\Impex\Domains\Channel\Data\RetryPolicy;
+use RefactorCircus\Impex\Domains\Channel\Data\TransportResult;
 use RefactorCircus\Impex\Domains\Channel\Services\ChannelRegistry;
 use RefactorCircus\Impex\Domains\Channel\Services\ChannelSender;
+use RefactorCircus\Impex\Domains\Flow\Services\FlowRegistry;
+use RefactorCircus\Impex\Domains\Flow\Support\FlowArguments;
+use RefactorCircus\Impex\Domains\Message\Enums\Direction;
+use RefactorCircus\Impex\Domains\Message\Exceptions\MessageRefusedException;
 use RefactorCircus\Impex\Domains\Message\Flows\SendMessageFlow;
 use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
 use RefactorCircus\Impex\Domains\Run\Enums\RunTrigger;
@@ -33,9 +38,12 @@ final class OutboundProcessor
         private readonly ChannelSender $sender,
         private readonly ChannelRegistry $channels,
         private readonly ChannelFlows $flows,
+        private readonly FlowRegistry $catalogue,
         private readonly RunStarter $starter,
         private readonly LoopGuard $loops,
         private readonly CurrentRun $current,
+        private readonly MessageRecorder $recorder,
+        private readonly MessageSettler $settler,
         private readonly Config $config,
     ) {}
 
@@ -67,6 +75,36 @@ final class OutboundProcessor
     }
 
     /**
+     * Write on a message what came of a send its channel's flow made itself.
+     *
+     * A message that got across stays sent: a failure reported after that is
+     * a repeat's, and is ignored.
+     *
+     * @throws MessageRefusedException when it is not an outbound message in the ledger
+     */
+    public function report(string $messageId, TransportResult $result, ?int $durationMs = null): MessageModel
+    {
+        $message = MessageModel::query()->find($messageId) ?? throw MessageRefusedException::gone($messageId);
+
+        if ($message->direction !== Direction::Outbound) {
+            throw MessageRefusedException::notOutbound($messageId);
+        }
+
+        if ($message->sent_at !== null && ! $result->successful) {
+            return $message;
+        }
+
+        $this->recorder->finish($message, $result, $durationMs, $this->channels->find($message->channel)->storeHeaders ?? []);
+
+        // Settled already when its run was done before the outcome was known.
+        if ($message->startedRun?->status->isFinished() === true) {
+            $this->settler->settle($message, failed: ! $result->successful);
+        }
+
+        return $message;
+    }
+
+    /**
      * How a channel's messages are retried.
      */
     public function retryPolicy(string $channel): RetryPolicy
@@ -89,12 +127,12 @@ final class OutboundProcessor
     {
         $payload = $this->flows->any($config) && $message->body !== null ? json_decode($message->body, true) : [];
         $payload = is_array($payload) ? $payload : ['value' => $payload];
-        $flow = $this->flows->for($config, $recorded, $payload);
+        $flow = $this->flows->for($config, $recorded, $payload) ?? SendMessageFlow::SLUG;
 
         return $this->starter->start(
-            slug: $flow ?? SendMessageFlow::SLUG,
-            // The built-in flow reads the message from the ledger.
-            arguments: $flow === null || $flow === SendMessageFlow::SLUG ? [] : [$payload],
+            slug: $flow,
+            // A flow that takes no argument reads the message from the ledger.
+            arguments: FlowArguments::takesAny($this->catalogue->class($flow)) ? [$payload] : [],
             trigger: RunTrigger::Channel,
             // The message is unique to its channel and key, where the key
             // alone may be in use on another channel with the same flow.

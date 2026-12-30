@@ -124,6 +124,8 @@ These are load-bearing. Changing any of them changes correctness, not style.
   which is already on a queue and must keep its batches in order.
 - Transports send and return a `TransportResult`. They never record, and never
   decide about retries beyond saying a failure is not retryable.
+- `Impex::report()` is how a channel flow that sends with its own action says
+  what came of it. A message that got across stays sent.
 - `messages.run_id` is the run that caused a message, `started_run_id` the run it
   started. Never mix them: the loop guard walks the two.
 - An outbound body is kept until its run is over, whatever the body policy;
