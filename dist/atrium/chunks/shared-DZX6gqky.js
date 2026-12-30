@@ -75,7 +75,7 @@ function x(e) {
 	};
 }
 function S(e) {
-	let t = E(e.options_json), n = t === void 0 ? {} : "value" in t ? t.value : null;
+	let t = T(e.options_json), n = t === void 0 ? {} : "value" in t ? t.value : null;
 	return typeof n != "object" || !n || Array.isArray(n) ? null : {
 		transport: e.transport,
 		status: e.status,
@@ -94,19 +94,16 @@ function w(e) {
 	return typeof t == "string" && t !== "" ? t : void 0;
 }
 function T(e) {
-	return e === !0 || e === 1 || e === "1" || e === "true";
-}
-function E(e) {
 	if (e.trim() !== "") try {
 		return { value: JSON.parse(e) };
 	} catch {
 		return { invalid: !0 };
 	}
 }
-function D(e) {
+function E(e) {
 	return e;
 }
-function O(e, t) {
+function D(e, t) {
 	let { client: r } = n("impex"), s = a(null), c = a(null), l = i(!1);
 	async function u() {
 		if (r) {
@@ -128,7 +125,7 @@ function O(e, t) {
 		reload: u
 	};
 }
-function k(e, t) {
+function O(e, t) {
 	let { client: r } = n("impex"), s = a([]), c = i(null), l = a(null), u = i(!1);
 	async function d(t) {
 		if (r) {
@@ -152,7 +149,7 @@ function k(e, t) {
 		loadMore: () => d(c.value ?? void 0)
 	};
 }
-function A() {
+function k() {
 	let t = i(!1), n = i({}), r = i(null), a = i(null), o = i(!1);
 	function s() {
 		n.value = {}, r.value = null, a.value = null, o.value = !1;
@@ -183,7 +180,7 @@ function A() {
 		reset: s
 	};
 }
-function j() {
+function A() {
 	return r("impex", "impex.stats.show", async (e) => t(await e.GET("/stats")).data);
 }
-export { k as C, A as S, j as T, E as _, m as a, h as b, p as c, x as d, b as f, _ as g, D as h, l as i, S as l, T as m, u as n, s as o, C as p, d as r, c as s, f as t, v as u, w as v, O as w, y as x, g as y };
+export { D as C, O as S, w as _, m as a, y as b, p as c, x as d, b as f, T as g, _ as h, l as i, S as l, E as m, u as n, s as o, C as p, d as r, c as s, f as t, v as u, g as v, A as w, k as x, h as y };

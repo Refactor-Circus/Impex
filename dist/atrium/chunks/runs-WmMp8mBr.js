@@ -1,6 +1,6 @@
 import { t as e } from "./ImpexState-C2BI291k.js";
-import { t } from "./ImpexStatusBadge-0Fh6yTGt.js";
-import { C as n, o as r, p as i, s as a, v as o, y as s } from "./shared-_UUfUMm3.js";
+import { t } from "./ImpexStatusBadge-0VSSxI_Q.js";
+import { S as n, _ as r, o as i, p as a, s as o, v as s } from "./shared-DZX6gqky.js";
 import { AtriumIntegrationScreen as c, AtriumPageHeader as l, AtriumSelect as u, AtriumState as d, integrationData as f } from "@refactor-circus/atrium";
 import { UButton as p, UForm as m, UInput as h, ULink as g, UTable as _ } from "@refactor-circus/atrium/ui";
 import { computed as v, createBlock as y, createCommentVNode as b, createElementBlock as x, createElementVNode as S, createTextVNode as C, createVNode as w, defineComponent as T, openBlock as E, reactive as D, toDisplayString as O, unref as k, watch as A, withCtx as j } from "vue";
@@ -14,9 +14,9 @@ var F = {
 	__name: "index",
 	setup(T) {
 		let { t: L } = M(), R = N(), z = P(), B = v(() => ({
-			status: o(R.query.status),
-			trigger: o(R.query.trigger),
-			flow: o(R.query.flow)
+			status: r(R.query.status),
+			trigger: r(R.query.trigger),
+			flow: r(R.query.flow)
 		})), V = D({ ...B.value });
 		A(B, (e) => {
 			Object.assign(V, e);
@@ -45,10 +45,10 @@ var F = {
 				accessorKey: "finished_at",
 				header: L("impex.runs.finished")
 			}
-		]), W = v(() => r.map((e) => ({
+		]), W = v(() => i.map((e) => ({
 			label: L(`impex.statuses.${e}`),
 			value: e
-		}))), G = v(() => a.map((e) => ({
+		}))), G = v(() => o.map((e) => ({
 			label: e,
 			value: e
 		})));
@@ -69,8 +69,8 @@ var F = {
 			} });
 		}
 		return (n, r) => {
-			let a = l, o = u, f = h, v = p, T = m, D = g, A = d, M = _, N = c;
-			return E(), x("div", F, [w(a, { title: k(L)("impex.runs.title") }, null, 8, ["title"]), w(N, { "screen-key": "impex.runs" }, {
+			let i = l, o = u, f = h, v = p, T = m, D = g, A = d, M = _, N = c;
+			return E(), x("div", F, [w(i, { title: k(L)("impex.runs.title") }, null, 8, ["title"]), w(N, { "screen-key": "impex.runs" }, {
 				default: j(() => [S("div", I, [w(T, {
 					state: k(V),
 					class: "flex flex-wrap items-center gap-2",
@@ -150,8 +150,8 @@ var F = {
 							_: 2
 						}, 1032, ["to", "data-testid"])]),
 						"status-cell": j(({ row: e }) => [w(t, { status: e.original.status }, null, 8, ["status"])]),
-						"started_at-cell": j(({ row: e }) => [C(O(k(i)(e.original.started_at) ?? k(L)("impex.common.none")), 1)]),
-						"finished_at-cell": j(({ row: e }) => [C(O(k(i)(e.original.finished_at) ?? k(L)("impex.common.none")), 1)]),
+						"started_at-cell": j(({ row: e }) => [C(O(k(a)(e.original.started_at) ?? k(L)("impex.common.none")), 1)]),
+						"finished_at-cell": j(({ row: e }) => [C(O(k(a)(e.original.finished_at) ?? k(L)("impex.common.none")), 1)]),
 						empty: j(() => [w(A, {
 							compact: "",
 							title: k(L)("impex.runs.empty"),

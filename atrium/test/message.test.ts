@@ -32,6 +32,8 @@ describe('impex.message', () => {
     expect(callsTo(calls, 'GET', '/messages/{message}').some(call => call.path === '/messages/msg-1')).toBe(true)
     expect(wrapper.find('[data-testid="impex-message-body"]').text()).toBe('{"ok":true}')
     expect(wrapper.find('[data-testid="impex-message-run"]').attributes('href')).toBe('/impex/runs/run-1')
+    expect(wrapper.find('[data-testid="impex-message-started-run"]').attributes('href')).toBe('/impex/runs/run-2')
+    expect(wrapper.find('[data-testid="impex-message-response"]').text()).toBe('{"accepted":true}')
     expect(wrapper.find('[data-testid="impex-message-signature"]').text()).toBe('Verified')
   })
 

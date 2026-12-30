@@ -1,6 +1,6 @@
 import { t as e } from "./ImpexState-C2BI291k.js";
-import { t } from "./ImpexStatusBadge-0Fh6yTGt.js";
-import { u as n, w as r } from "./shared-_UUfUMm3.js";
+import { t } from "./ImpexStatusBadge-0VSSxI_Q.js";
+import { C as n, u as r } from "./shared-DZX6gqky.js";
 import { AtriumIntegrationScreen as i, AtriumPageHeader as a, AtriumState as o, integrationData as s } from "@refactor-circus/atrium";
 import { UButton as c, ULink as l, UTable as u } from "@refactor-circus/atrium/ui";
 import { computed as d, createElementBlock as f, createTextVNode as p, createVNode as m, defineComponent as h, openBlock as g, toDisplayString as _, unref as v, withCtx as y } from "vue";
@@ -12,7 +12,7 @@ var x = {
 }, S = /* @__PURE__ */ h({
 	__name: "index",
 	setup(h) {
-		let { t: S } = b(), C = r(async (e) => s(await e.GET("/channels")).data), w = d(() => [
+		let { t: S } = b(), C = n(async (e) => s(await e.GET("/channels")).data), w = d(() => [
 			{
 				accessorKey: "name",
 				header: S("impex.channels.name")
@@ -34,7 +34,7 @@ var x = {
 				header: S("impex.channels.source")
 			}
 		]);
-		return (r, s) => {
+		return (n, s) => {
 			let d = c, h = a, b = l, T = o, E = u, D = i;
 			return g(), f("div", x, [m(h, { title: v(S)("impex.channels.title") }, {
 				default: y(() => [m(d, {
@@ -57,7 +57,7 @@ var x = {
 						"data-testid": "impex-channels-table"
 					}, {
 						"name-cell": y(({ row: e }) => [m(b, {
-							to: v(n)(e.original.name),
+							to: v(r)(e.original.name),
 							class: "font-medium",
 							"data-testid": `impex-channel-row-${e.original.name}`
 						}, {

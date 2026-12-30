@@ -17,9 +17,7 @@ mockAtriumApi(api)
 
 const paused = { ...subscription, id: 'sub-2', status: 'paused' as const, endpoint: null }
 
-// The vendored schema types the ping receipt's fields as strings (a loose
-// Scramble type); the API sends a boolean and numbers.
-const pinged = { data: { successful: 'true', status_code: '200', duration_ms: '12', error: '', message_id: 'msg-9' } } satisfies PackageBody<'impex', 'POST /subscriptions/{subscription}/ping'>
+const pinged = { data: { message_id: 'msg-9', run_id: 'run-9' } } satisfies PackageBody<'impex', 'POST /subscriptions/{subscription}/ping'>
 
 function routes(overrides: PackageRoutes<'impex'> = {}): PackageRoutes<'impex'> {
   return {
@@ -114,7 +112,7 @@ describe('impex.subscription', () => {
     expect(wrapper.find('[data-testid="impex-field-errors"] [data-field="replay_from"]').exists()).toBe(true)
   })
 
-  it('pings a subscription that pushes, and says how it went', async () => {
+  it('pings a subscription that pushes, and says it was queued', async () => {
     const calls = mockPackageApi('impex', routes())
 
     const wrapper = await mountImpexPage(SubscriptionPage, '/impex/subscriptions/sub-1')
@@ -125,7 +123,7 @@ describe('impex.subscription', () => {
 
     expect(pings).toHaveLength(1)
     expect(pings[0]!.path).toBe('/subscriptions/sub-1/ping')
-    expect(wrapper.find('[data-testid="impex-notice"]').text()).toBe('The endpoint answered.')
+    expect(wrapper.find('[data-testid="impex-notice"]').text()).toBe('Ping queued as message msg-9. Open it to see how the endpoint answered.')
   })
 
   it('offers no ping for a feed-only subscription', async () => {
