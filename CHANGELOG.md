@@ -2,6 +2,37 @@
 
 ## [Unreleased](https://github.com/Refactor-Circus/Impex/compare/v4.0.1...HEAD)
 
+Outbound channels now work as inbound ones do: the message is recorded first, then the work is queued. Breaking for anyone who reads the outcome of `Impex::send()` or registers a transport; see UPGRADE.md.
+
+### Breaking
+
+- `Impex::send()` records the message, queues a run that sends it and returns. `Receipt` holds `messageId` and `runId` only and means accepted: `successful`, `failed()`, `statusCode`, `durationMs`, `error` and `response` are gone. The outcome is on the message.
+- `Transport` has two methods: `endpoint(ChannelConfig, OutboundMessage): string` and `send(ChannelConfig, OutboundMessage): TransportResult`. Transports no longer record; Impex does.
+- `messages.run_id` is only the run that caused a message. The run a message started, which inbound messages kept in `run_id`, is `started_run_id`. The migration moves existing rows.
+- Pinging a subscription (API, subscriber API, MCP) queues the ping and answers `202` with `message_id` and `run_id` instead of the endpoint's answer.
+- A stream that is not JSON throws `NonJsonPayloadException` from `Impex::send()` and is not recorded; it used to be a failed receipt and a failed message.
+- `Impex::retry()` refuses a run that was rolled back (`CannotRetryRunException`, `409`).
+- The `run()` calls made inside a database transaction start their run when it commits.
+
+### Added
+
+- Automatic retries for outbound messages: `retry` (`tries`, `backoff`) per channel over `impex.outbound.retry`, by default 5 tries waiting 1, 5, 15 and 60 minutes. A 400, 413, 415 or 422 is not retried.
+- Channels in both directions start the flow they name (`flow`) or the one a `ChannelHandler` picks (`flow_handler`). An outbound channel with neither runs the built-in `impex:send` flow. A flow sends the message that started it with `$this->deliver()`, and reads its id with `$this->messageId()`.
+- `OutboundMessage::idempotencyKey` is honoured: the same key on a channel is one message and one run.
+- Messages have `started_run_id`, `sent_at` and `response_preview`; the API, MCP, client and Atrium's message page show them. The `run` filter matches the run that caused a message and the one it started.
+- A message sent from inside a flow is linked to its run and step without passing `links`.
+- A send to the channel that started the sending flow, directly or through others, is refused (`ChannelLoopException`).
+- An outbound message for a paused flow is accepted and held until the flow is resumed.
+- `ActionBuilder::backoff()` sets the waits between a step's attempts; one longer than the queue can delay is a timer. An exception implementing `DoNotRetry` fails its step or batch item at once. A step with several tries keeps every attempt's error under `error.attempts`.
+- `impex:tick` starts pending runs whose first job was lost.
+
+### Fixed
+
+- `Impex::retry()` failed again at once when a step had used all its attempts. The failed steps, batch items and child runs now get a fresh set.
+- A step whose worker died was put back to pending but never queued again, so its run hung. It is queued again now, and fails if its workers keep dying.
+- Cancelling a run stops its queued steps, which still ran once a worker reached them.
+- A streamed body with a multi-byte character across a 64 KB boundary was stored with that character replaced.
+
 ## [v4.0.1](https://github.com/Refactor-Circus/Impex/compare/v4.0.0...v4.0.1) - 2026-12-30
 
 Released as v4.0.1, a patch release with no change for consumers.

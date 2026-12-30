@@ -10,16 +10,17 @@ use Illuminate\Validation\ValidationException;
 use RefactorCircus\Impex\Domains\Channel\Data\ChannelConfig;
 use RefactorCircus\Impex\Domains\Channel\Data\OutboundMessage;
 use RefactorCircus\Impex\Domains\Channel\Services\ChannelRegistry;
-use RefactorCircus\Impex\Domains\Channel\Services\ChannelSender;
 use RefactorCircus\Impex\Domains\Message\Data\MessageBody;
 use RefactorCircus\Impex\Domains\Message\Data\ReplayMessageData;
 use RefactorCircus\Impex\Domains\Message\Enums\Direction;
 use RefactorCircus\Impex\Domains\Message\Events\MessageReplayedActionEvent;
 use RefactorCircus\Impex\Domains\Message\Events\MessageReplayingActionEvent;
 use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
+use RefactorCircus\Impex\Domains\Message\Services\ChannelFlows;
 use RefactorCircus\Impex\Domains\Message\Services\InboundProcessor;
 use RefactorCircus\Impex\Domains\Message\Services\MessageBodies;
 use RefactorCircus\Impex\Domains\Message\Services\MessageRecorder;
+use RefactorCircus\Impex\Domains\Message\Services\OutboundProcessor;
 use RefactorCircus\Impex\Domains\Message\Support\BodyDiff;
 use RefactorCircus\Keystone\Packages\PackageRegistry;
 
@@ -29,9 +30,9 @@ use RefactorCircus\Keystone\Packages\PackageRegistry;
  *
  * Inbound, the body is recorded on its channel and fed to the channel's
  * flow exactly as a webhook is (`InboundProcessor`), which starts a new run.
- * Outbound, it is sent again through the channel's transport
- * (`ChannelSender`), with the channel's headers, signing and endpoint guard,
- * and recorded as any send is. Either way the original is never changed: the
+ * Outbound, it is queued to be sent again as any send is
+ * (`OutboundProcessor`), with the channel's headers, signing, endpoint guard
+ * and retries. Either way the original is never changed: the
  * replay is a new message that names it (`replayed_from_id`), who replayed it
  * and whether its body was edited.
  *
@@ -43,7 +44,8 @@ final class ReplayMessageAction
 {
     public function __construct(
         private readonly ChannelRegistry $channels,
-        private readonly ChannelSender $sender,
+        private readonly OutboundProcessor $outbound,
+        private readonly ChannelFlows $flows,
         private readonly MessageRecorder $recorder,
         private readonly MessageBodies $bodies,
         private readonly InboundProcessor $inbound,
@@ -116,8 +118,13 @@ final class ReplayMessageAction
             throw ValidationException::withMessages(['message' => sprintf('The channel [%s] is disabled.', $channel->name)]);
         }
 
-        if ($message->direction === Direction::Inbound && $channel->flow === null) {
+        if ($message->direction === Direction::Inbound && ! $this->flows->any($channel)) {
             throw ValidationException::withMessages(['message' => sprintf('The channel [%s] starts no flow, so there is nothing to replay the message through.', $channel->name)]);
+        }
+
+        // Its own run may still get it across, which would send it twice.
+        if ($message->direction === Direction::Outbound && $message->startedRun?->status->isFinished() === false) {
+            throw ValidationException::withMessages(['message' => 'This message is still being sent. Wait for its run to finish, or cancel it first.']);
         }
 
         return $channel;
@@ -183,14 +190,18 @@ final class ReplayMessageAction
     }
 
     /**
-     * Sent through the channel's transport to the endpoint the original
-     * went to, which records it.
+     * Recorded and queued to go to the endpoint the original went to. The
+     * two are one transaction, so the run never finds a replay that does not
+     * name its original yet.
      */
     private function replayOutbound(MessageModel $message, ChannelConfig $channel, MessageBody $original, string $body, bool $edited, ?Model $actor): MessageModel
     {
-        $receipt = $this->sender->send($channel, new OutboundMessage(
+        /** @var array<string, string>|null $headers */
+        $headers = $message->envelope['headers'] ?? null;
+
+        $outgoing = new OutboundMessage(
             body: $body,
-            headers: match (true) {
+            headers: $headers ?? match (true) {
                 $original->ndjson => ['Content-Type' => 'application/x-ndjson'],
                 $original->contentType === null => [],
                 default => ['Content-Type' => $original->contentType],
@@ -198,13 +209,15 @@ final class ReplayMessageAction
             endpoint: $this->endpoint($message),
             method: $message->method,
             links: ['run_id' => $message->run_id, 'step_id' => $message->step_id],
-        ));
+        );
 
-        $replay = MessageModel::query()->findOrFail($receipt->messageId);
+        return DB::transaction(function () use ($channel, $outgoing, $message, $edited, $actor): MessageModel {
+            $replay = MessageModel::query()->findOrFail($this->outbound->accept($channel, $outgoing)->messageId);
 
-        $this->link($replay, $message, $edited, $actor);
+            $this->link($replay, $message, $edited, $actor);
 
-        return $replay;
+            return $replay;
+        });
     }
 
     /**

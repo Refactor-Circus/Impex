@@ -9,8 +9,8 @@ the application's I/O gateway rather than a log you remember to write to.
 request whose content type is not `application/json`, `application/*+json` or
 `application/x-ndjson` is a `415`, and one whose body does not parse as its
 type a `422`; an outbound payload that is not valid JSON throws
-`NonJsonPayloadException` before anything leaves, and a streamed one is
-checked as it is written ([Streaming](#streaming)). A mail channel is no exception: it sends a JSON payload, which its
+`NonJsonPayloadException` before anything is recorded or sent, a streamed one
+included ([Streaming](#streaming)). A mail channel is no exception: it sends a JSON payload, which its
 [mail handler](#mail-handlers) turns into the mail. There is no setting to turn
 this off.
 
@@ -63,15 +63,17 @@ touches the database. Stored inbound channels are served by the generic
 | `signature_header` | `X-Signature` | Header the HMAC validator and signer use. |
 | `signature_validator` | `HmacSha256Validator` | Inbound: how a request proves its sender. |
 | `profile` | `ProcessEverything` | Inbound: which requests start a run. |
-| `flow` | `null` | Inbound: the flow a request starts. |
+| `flow` | `null` | The flow a message starts. Without one an inbound message starts nothing, and an outbound one the built-in send. |
+| `flow_handler` | `null` | A `ChannelHandler` class that picks the flow from the message. See [Flows and handlers](#flows-and-handlers). |
+| `retry` | `null` | Outbound: `tries` and `backoff`. Falls back to `impex.outbound.retry`. See [Retries](#retries). |
 | `idempotency_header` | `null` | Inbound: header carrying the sender's dedupe key. |
 | `store_headers` | `[]` | Headers kept in the ledger. `['*']` keeps everything, deliberately. |
-| `queue` | `null` | Reserved; not read by the engine. |
+| `queue` | `null` | The queue the runs its messages start go on, both directions. Configured only. |
 | `path` | `null` | Inbound, configured only: a custom path, default `channels/{name}`. |
 
-A stored channel keeps its inbound settings (`signature_header`,
-`signature_validator`, `profile`, `flow`, `store_headers`,
-`idempotency_header`) inside `options`, and its secrets in `credentials`.
+A stored channel keeps the rest of its settings (`flow`, `flow_handler`,
+`retry`, `store_headers`, and inbound `signature_header`,
+`signature_validator`, `profile`, `idempotency_header`) inside `options`, and its secrets in `credentials`.
 
 ## Inbound
 
@@ -110,6 +112,56 @@ Both accept **any** of the channel's secrets — `signing_secret` and every entr
 in `credentials.secrets` — so a sender can rotate without a window in which its
 deliveries are refused.
 
+## Flows and handlers
+
+A message on a channel starts a flow, in either direction. Name it with `flow`
+when it is always the same one, or name a handler that picks it:
+
+```php
+use RefactorCircus\Impex\Domains\Channel\Contracts\ChannelHandler;
+use RefactorCircus\Impex\Domains\Channel\Data\ChannelConfig;
+use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
+
+final class OrderEvents implements ChannelHandler
+{
+    public function flow(ChannelConfig $channel, MessageModel $message, array $payload): ?string
+    {
+        return match ($payload['type'] ?? null) {
+            'order.placed' => 'import-order',
+            'order.cancelled' => 'cancel-order',
+            default => null,
+        };
+    }
+}
+
+'partner-orders' => ['direction' => 'inbound', 'flow_handler' => OrderEvents::class, /* … */],
+```
+
+`null` falls back to the channel's `flow`; without one an inbound message
+starts nothing and an outbound message is simply sent. The handler runs while
+the message is being accepted, so it only picks: the work belongs in the flow.
+A class that is not a `ChannelHandler` is refused. `$payload` is empty for a
+message sent as a stream.
+
+The flow gets the decoded body as its first argument. An outbound channel's
+flow sends the message itself, when it is ready to:
+
+```php
+final class ShipmentNotice extends Flow
+{
+    public function handle(array $shipment): array
+    {
+        $this->action(ReserveSlot::class, $shipment['id'])->undoWith(ReleaseSlot::class, $shipment['id'])->run();
+
+        return $this->deliver()->run();   // through the channel's transport, with its retries
+    }
+}
+```
+
+`$this->deliver()` is an ordinary step, so `tries()`, `backoff()` and
+`continueOnFailure()` apply. `$this->messageId()` is the ledger row that
+started the run. A flow that never calls `deliver()` never sends the message.
+
 ## Outbound
 
 ```php
@@ -122,25 +174,86 @@ $receipt = Impex::send('partner-drop', new OutboundMessage(body: $json, id: 'cat
 $receipt = Impex::send('partner-drop', new OutboundMessage(stream: $handle, headers: ['Content-Type' => 'application/x-ndjson']));
 ```
 
-`Impex::send()` resolves the channel, picks its transport, sends, and records
-the crossing. It returns a `Receipt`:
+Outbound works as inbound does: the message is recorded first, then the work
+is queued. `Impex::send()` checks the channel and the payload, writes the
+ledger row, queues a run and returns. There is no call that sends while you
+wait: Impex is for background work, so a lookup a request needs the answer to
+is not a channel send.
+
+The `Receipt` means **accepted, never delivered**:
 
 | Property | Meaning |
 |---|---|
-| `successful` | Whether the other side took it: a 2xx, a mail handed over, a file written. `failed()` is the inverse. |
-| `messageId` | The ledger row that records it. |
-| `statusCode` | HTTP only. |
-| `durationMs` | |
-| `error` | `{message, class}` or `{message, response}`, when it failed. |
-| `response` | HTTP only: the first `impex.messages.preview_bytes` of the response body. |
+| `messageId` | The ledger row. |
+| `runId` | The run that sends it: the channel's flow, or the built-in `impex:send`. |
 
-**A failed send is a failed receipt, not an exception.** A 500, a timeout, a
-refused connection and a refused endpoint are all recorded and returned, so the
-caller decides what a failure means — a subscription delivery backs off, a flow
-action might throw to retry. What does throw is a channel that cannot send at
-all: an inbound one, a disabled one, an unknown transport, or a missing
-required option (`ChannelUnavailableException`, a `409` over HTTP), and a
-payload that is not valid JSON (`NonJsonPayloadException`).
+How it went is on the message once it has been tried: `sent_at` when it got
+across, `status_code`, `duration_ms`, `response_preview`, and `error` for the
+last attempt that failed. `$message->failed()` is true once its run has given
+up, not while it is still retrying.
+
+What throws at once is a send that could never work: an inbound, disabled or
+unknown channel, an unknown transport, a missing required option
+(`ChannelUnavailableException`, a `409` over HTTP), a payload that is not JSON
+(`NonJsonPayloadException`), or a loop (`ChannelLoopException`). Nothing is
+recorded then.
+
+- **Inside a transaction** the run starts when the transaction commits. If it
+  rolls back, there is no message and nothing is sent.
+- **Inside a flow** send from an action, not from `handle()`, which replays.
+  The run and step are recorded as the cause (`run_id`, `step_id`) without
+  passing `links`. The run it starts is `started_run_id`. A step that is
+  retried sends again, so give the message an `idempotencyKey`.
+- **The same `idempotencyKey`** on a channel is one message and one run,
+  however often it is sent: the second receipt names the first message.
+- **The body is kept until the work is over**, whatever the channel's body
+  policy, because the queued run reads it from the ledger. Headers the channel
+  does not store are kept encrypted for as long. Then the
+  [body policy](#body-policy) applies.
+- **Delivery is at least once.** A worker that dies after the other side
+  answered sends again, under the same `webhook-id`, so a receiver can drop
+  the repeat.
+
+### Retries
+
+A failed attempt is tried again after a wait:
+
+```php
+'carrier-api' => [
+    // …
+    'retry' => ['tries' => 3, 'backoff' => [30, 300]],   // seconds after each failed attempt; the last repeats
+],
+```
+
+The default, `impex.outbound.retry`, is 5 tries, waiting 1 minute, 5 minutes,
+15 minutes and an hour. A wait longer than the queue can delay a job
+(`impex.timers.max_queue_delay`) is a timer, fired by `impex:tick`.
+
+Anything another attempt could fix is retried: a timeout, a refused
+connection, a 5xx, a 429, a 401 or 404 while the other side is being repaired.
+What cannot get better is not: a 400, 413, 415 or 422 (the payload was
+refused) and a mistake in the channel's own setup.
+
+There is one message row per send. It shows the latest attempt; every
+attempt's error is on the run's step, under `error.attempts`. When all tries
+are used the run fails, and so does the message. Then either retry the run
+(`Impex::retry($run)`, a fresh set of tries for the same message) or
+[replay the message](07-ledger.md#replaying-a-message) (a new message and run).
+
+### While a flow is paused
+
+Pausing a flow never loses an outbound message. It is accepted and its run
+held as `pending`, without a deadline; within about five minutes of the flow
+being resumed `impex:tick` starts it. That holds for the built-in `impex:send`
+too, so pausing it stops every plain send at once. (An inbound message for a
+paused flow is still answered `503`: its sender retries.)
+
+### Loops
+
+A flow that sends to the channel that started it would start itself again
+without end. Such a send is refused with a `ChannelLoopException`, also when
+the way back leads through other channels or a parent run. To send the message
+the flow was started with, use `$this->deliver()`.
 
 ### The message
 
@@ -151,17 +264,16 @@ serve several paths of the same upstream.
 | Field | Meaning |
 |---|---|
 | `body` | The JSON payload, exactly as sent. Anything else is refused. With `Content-Type: application/x-ndjson`, NDJSON. |
-| `stream` | A resource or PSR-7 stream, for a payload too large to hold: one JSON document, or NDJSON with `Content-Type: application/x-ndjson`. Checked as it is written. See [Streaming](#streaming). |
+| `stream` | A resource or PSR-7 stream, for a payload too large to hold: one JSON document, or NDJSON with `Content-Type: application/x-ndjson`. Read and checked when it is accepted. See [Streaming](#streaming). |
 | `headers` | Added to the channel's `options.headers`. Without a `Content-Type`, `application/json` is sent. |
 | `endpoint` | A URL, a path on the disk, or mail recipients. |
 | `method` | HTTP method. |
 | `id` | The message id; for HTTP it is the `webhook-id` the signer uses. |
-| `idempotencyKey` | |
-| `links` | `run_id`, `step_id`, `delivery_id`: what the ledger row is linked to. |
+| `idempotencyKey` | One message and one run per key and channel. |
+| `links` | `run_id`, `step_id`, `delivery_id`: what caused it. Filled in inside a flow. |
 
 `OutboundMessage::json($data, headers:, endpoint:, method:, id:, idempotencyKey:, links:)`
-encodes a JSON body and sets `Content-Type`. Pass `links: ['run_id' => $runId, 'step_id' => $stepId]` from
-an action so the row is traceable to the work that made it.
+encodes a JSON body and sets `Content-Type`.
 
 ### Transports
 
@@ -197,7 +309,8 @@ HTTP `timeout` and `connect_timeout` fall back to `impex.outbound.timeout` (10)
 and `impex.outbound.connect_timeout` (3). With `gzip` true a body is compressed
 and sent with `Content-Encoding: gzip`.
 
-A file channel records the endpoint as `{disk}://{path}`.
+A file channel records the endpoint as `{disk}://{path}`. `{id}` is the same on
+every attempt; `{date}` and `{time}` are the attempt's own.
 
 ### Streaming
 
@@ -205,9 +318,11 @@ A payload too large to hold in memory, a feed of a million products, say,
 goes as `stream`: a resource or a PSR-7 stream. It must still be JSON: one
 document (`Content-Type: application/json`, the default), or NDJSON, one JSON
 value per line (`Content-Type: application/x-ndjson`). Any other content type
-throws `NonJsonPayloadException` before anything is sent.
+throws `NonJsonPayloadException`.
 
-The stream is checked as the transport reads it, without being held:
+A stream can be read only once, so `Impex::send()` reads it to its end, spools
+it to a temp file (in memory up to 4MB) and stores it before it queues
+anything. It is checked on the way, without being held:
 
 - NDJSON is checked line by line, each with `json_validate()`; blank lines are
   skipped and at least one value is required.
@@ -216,18 +331,16 @@ The stream is checked as the transport reads it, without being held:
   chunk boundary. It ends only on a complete document.
 - Every byte must be UTF-8.
 
-The first invalid byte stops the send: the HTTP upload (chunked) is aborted,
-and the receipt fails with an error naming the reason and its byte `offset`,
-which the ledger records too. A file channel writes the stream to a
-temporary path beside the target and moves it into place only once all of it
-was JSON, so a partner never reads half a file. The mail transport reads a
-stream whole before its handler builds the mail.
+The first invalid byte refuses the send: `NonJsonPayloadException` names the
+reason and its byte `offset`, and nothing is recorded. Each attempt then
+streams the stored body through the transport. A file channel writes it to a
+temporary path beside the target and moves it into place once it is whole, so
+a partner never reads half a file. The mail transport reads it whole before
+its handler builds the mail.
 
-As it is read, the stream is hashed and spooled to a temp file (in memory up
-to 4MB), so the ledger keeps its size and sha256 as for any body, and keeps
-the body itself by the channel's body policy: in the row up to the artifact
-threshold, otherwise copied from the spool to the artifact disk without being
-held. A streamed message kept that way replays unchanged (its body is sent
+The body is stored like any other: in the row up to the artifact threshold,
+otherwise on the artifact disk, without being held in memory, until the
+channel's body policy applies. A streamed message kept that way replays unchanged (its body is sent
 whole). An NDJSON body cannot be edited; a JSON document can, within the
 editing limits.
 
@@ -283,9 +396,10 @@ use RefactorCircus\Impex\Domains\Channel\Contracts\Transport;
 Impex::transports()->extend('sqs', fn ($app) => $app->make(SqsTransport::class));
 ```
 
-A transport implements `Transport::send(ChannelConfig $channel, OutboundMessage $message): Receipt`,
-and **records its own crossing** through `MessageRecorder::record()`, success or
-failure, so the ledger stays the one place to answer "did we send it?". See
+A transport implements two methods. `endpoint()` says where a message is going,
+as the ledger shows it, and `send()` sends it once and returns a
+`TransportResult`. It does **not** record: Impex writes the message before it
+calls the transport and the result after, and decides about retries. See
 [Extending](12-extending.md#custom-transports).
 
 ## Body policy
@@ -298,6 +412,10 @@ policy decides only whether the **body itself** is kept:
 | `all` | every body (the default) |
 | `failures` | bodies of failed crossings: an error, or a status of 400 or above |
 | `none` | no bodies |
+
+For an outbound message the policy applies once its run has finished; until
+then the body is needed to send it. The start of the response follows the same
+policy. With `none` a message that failed cannot be retried or replayed.
 
 A channel pushing a million product updates a day can keep only the failures,
 whose bodies are the ones anybody opens; the sha256 still lets you match a
@@ -354,8 +472,8 @@ entering it rather than discovered at the first delivery. With
 `impex.authorization.enabled` on, a channel created through the API or MCP belongs to
 the user who created it, so it is guarded too.
 
-A guarded send to an unsafe endpoint is recorded and returned as a failed
-receipt, like any other send that could not go out. Leave `impex.outbound.guard`
+A guarded send to an unsafe endpoint is a failed attempt, recorded and retried
+like any other send that could not go out. Leave `impex.outbound.guard`
 on outside tests; a test suite talking to `Http::fake()` hosts turns it off.
 
 ## Mail
@@ -386,6 +504,8 @@ POST impex/channels
 
 - A name is lowercase letters, digits, `.`, `_` and `-`. It is on every ledger
   row, so it never changes; nor does the direction.
+- `options.flow_handler` must be a `ChannelHandler`, and `options.retry` holds
+  `tries` (1 to 100) and `backoff` (seconds, one or a list).
 - Updating `options` or `credentials` replaces the whole value.
 - Deleting a channel leaves its traffic in the ledger: rows carry the name, not
   a key.

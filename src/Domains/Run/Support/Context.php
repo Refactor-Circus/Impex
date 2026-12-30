@@ -6,6 +6,7 @@ namespace RefactorCircus\Impex\Domains\Run\Support;
 
 use Closure;
 use DateTimeInterface;
+use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
 use RefactorCircus\Impex\Domains\Run\Data\StepDescriptor;
 use RefactorCircus\Impex\Domains\Run\Enums\StepStatus;
 use RefactorCircus\Impex\Domains\Run\Enums\StepType;
@@ -32,6 +33,9 @@ final class Context
 
     /** @var array<string, string> */
     private array $tags = [];
+
+    /** The message that started the run; false until looked up. */
+    private MessageModel|false|null $message = false;
 
     /**
      * @param  array<int, RunStepModel>  $history  keyed by sequence
@@ -190,6 +194,22 @@ final class Context
     }
 
     /**
+     * The id of the ledger message that started the run, if one did.
+     */
+    public function messageId(): ?string
+    {
+        return $this->message()?->id;
+    }
+
+    /**
+     * The channel of the message that started the run, if one did.
+     */
+    public function messageChannel(): ?string
+    {
+        return $this->message()?->channel;
+    }
+
+    /**
      * A stable identifier for the unit group opening at this point.
      *
      * Derived from the replay cursor rather than a random value, so the same
@@ -251,6 +271,15 @@ final class Context
                 $descriptor->type->value.':'.$descriptor->name,
             );
         }
+    }
+
+    private function message(): ?MessageModel
+    {
+        if ($this->message === false) {
+            $this->message = MessageModel::query()->where('started_run_id', $this->run->getKey())->first(['id', 'channel']);
+        }
+
+        return $this->message;
     }
 
     private function errorMessage(RunStepModel $step): ?string

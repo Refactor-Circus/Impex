@@ -1,5 +1,42 @@
 # Upgrade Guide
 
+## Unreleased: queued sends
+
+Every outbound send is now queued, as inbound work already was. Run `php artisan migrate`, make sure a queue worker and the scheduled `impex:tick` are running, and check the following.
+
+1. **`Impex::send()` no longer waits.** Its `Receipt` holds `messageId` and `runId` and means accepted. `successful`, `failed()`, `statusCode`, `durationMs`, `error` and `response` are gone. Remove code that threw on a failed receipt to have a step retried: the channel retries now (`retry`, default 5 tries over about 80 minutes). Where the work after a send depends on it having arrived, give the channel a `flow` that calls `$this->deliver()->run()` and put that work after it. Elsewhere read the message: `sent_at`, `status_code`, `error`, `failed()`.
+2. **Sends inside a transaction** go out when it commits, and not at all when it rolls back. So does the first drive of `Impex::run()`.
+3. **Sends from an action** may be repeated when the action is retried. Pass an `idempotencyKey`, unique to the piece of work: it is now honoured, so two different messages may no longer share one on a channel.
+4. **Custom transports.** Implement `endpoint()` and return a `TransportResult`; stop recording.
+
+   ```php
+   // Before
+   public function send(ChannelConfig $channel, OutboundMessage $message): Receipt
+   {
+       // send, then $this->recorder->record(...)
+       return new Receipt(successful: $ok, messageId: $recorded->id, statusCode: $status, error: $error);
+   }
+
+   // After
+   public function endpoint(ChannelConfig $channel, OutboundMessage $message): string
+   {
+       return (string) $channel->option('url');   // as the ledger shows it: no secrets
+   }
+
+   public function send(ChannelConfig $channel, OutboundMessage $message): TransportResult
+   {
+       return $ok ? TransportResult::sent($status, $body) : TransportResult::failed($error, $status, $body);
+   }
+   ```
+
+   A transport that recorded a scrubbed body no longer can: the body recorded is the one that is sent. Keep secrets in the channel's `credentials`, not in the message.
+5. **`run_id` on inbound messages** moved to `started_run_id`; `$message->run` is now `$message->startedRun`. The migration moves existing rows, a thousand at a time. Update queries, reports and API clients that read it. `run_id` still names the run that caused a message.
+6. **Ping** answers `202` with `message_id` and `run_id`.
+7. **Outbound channels with a `flow`.** The key was ignored on them; it now starts that flow, which must call `$this->deliver()` for the message to be sent. Remove it if it was left there by accident.
+8. **`Impex::retry()`** refuses a run that was rolled back. Start a new run instead.
+9. **Published config.** Add `'retry' => ['tries' => 5, 'backoff' => [60, 300, 900, 3600]]` to `outbound` in a published `config/impex.php` to change it; without it the same values apply.
+10. **The TypeScript client** and Atrium's message page have the new fields; update them together with the package.
+
 ## Upgrading to 4.0 from 3.x
 
 Impex 4.0 requires `refactor-circus/keystone` `^4.0` and `refactor-circus/keen` `^4.0`. Upgrade them together: `composer require refactor-circus/impex:^4.0 refactor-circus/keen:^4.0 refactor-circus/keystone:^4.0` (and `refactor-circus/cortex:^4.0` if you use Cortex).

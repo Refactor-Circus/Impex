@@ -20,6 +20,7 @@ use RefactorCircus\Impex\Domains\Subscription\Services\SubscriptionSweeper;
  * - reclaim leases, because a killed invocation cannot release its own
  * - enforce deadlines, because a step inside an upstream call cannot check a
  *   clock
+ * - start runs held while their flow was paused, or whose first job was lost
  * - finalise batches whose completion check lost its throttle lock
  * - queue subscription detection and delivery a lost job never ran, and
  *   deliveries whose backoff has elapsed
@@ -33,6 +34,7 @@ final class Sweeper
         private readonly Waits $waits,
         private readonly BatchRunner $batches,
         private readonly SubscriptionSweeper $subscriptions,
+        private readonly RunStarter $starter,
     ) {}
 
     /**
@@ -51,6 +53,7 @@ final class Sweeper
             expiredRuns: $deadlines['runs'],
             detections: $subscriptions['detections'],
             deliveries: $subscriptions['deliveries'],
+            started: $this->starter->startUndriven(),
         );
     }
 }

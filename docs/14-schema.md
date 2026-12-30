@@ -49,6 +49,7 @@ The replay log.
 | `rollback` | `{action, arguments}`, captured when the forward step is recorded |
 | `rolled back` | whether the rollback has run |
 | `attempts`, `max_attempts` | |
+| `backoff` | json: seconds to wait after each failed attempt, when the step sets its own |
 | `cursor`, `resumptions` | the resume checkpoint and how many times it fired |
 | `lease_token`, `leased_until` | claim-before-execute; a lapsed lease is reclaimable |
 | `undoes_sequence` | back-reference from a rollback step |
@@ -84,7 +85,7 @@ A signal delivered before the run waits for it is held and consumed on arrival.
 | Column | Notes |
 |---|---|
 | `run_id`, `phase`, `sequence` | the step waiting on it |
-| `kind` | `sleep` `signal_timeout` `run_deadline` `step_deadline` |
+| `kind` | `sleep` `signal_timeout` `run_deadline` `step_deadline` `step_retry` |
 | `wake_at` | indexed |
 | `claimed_at`, `claim_token`, `fired_at` | lease-claimed by `impex:tick` |
 
@@ -96,7 +97,8 @@ The ledger.
 
 | Column | Notes |
 |---|---|
-| `run_id`, `step_id` | null for messages received before a run exists |
+| `run_id`, `step_id` | the run and step that caused it, when one did |
+| `started_run_id` | the run it started: its channel's flow, or the built-in send; indexed, no foreign key |
 | `delivery_id` | the subscription delivery that sent it, when one did; indexed |
 | `direction` | `inbound` `outbound` |
 | `channel`, `transport`, `endpoint`, `method`, `status_code` | |
@@ -109,7 +111,10 @@ The ledger.
 | `bytes` | |
 | `signature_valid` | inbound only |
 | `duration_ms` | |
-| `error` | why a crossing failed |
+| `error` | why a crossing failed: for an outbound message, its last attempt |
+| `response_preview` | the first `preview_bytes` of the answer to an outbound message; follows the body policy |
+| `sent_at` | when an outbound message got across |
+| `envelope` | encrypted: what a queued send needs that the row does not show, such as headers the channel does not store. Cleared once it was sent; never returned |
 | `channel` + `idempotency_key` | **unique together** |
 | `occurred_at` | indexed |
 

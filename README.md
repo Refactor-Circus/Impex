@@ -351,7 +351,8 @@ routinely carry credentials. `signature_validator` picks the scheme:
 `credentials.secrets` is accepted beside `signing_secret`, so a sender can
 rotate without a gap.
 
-Outbound, through a transport — `http`, `mail`, `file`, or one you register:
+Outbound works the same way: the message is recorded, then a queued run sends
+it through a transport — `http`, `mail`, `file`, or one you register:
 
 ```php
 'carrier-api' => [
@@ -360,6 +361,7 @@ Outbound, through a transport — `http`, `mail`, `file`, or one you register:
     'options' => ['url' => 'https://api.carrier.test/rates', 'timeout' => 5],
     'credentials' => ['signing_secret' => env('CARRIER_SECRET')],
     'body_policy' => 'failures',
+    'retry' => ['tries' => 3, 'backoff' => [30, 300]],   // default: 5 tries over about 80 minutes
 ],
 ```
 
@@ -368,18 +370,23 @@ $receipt = Impex::send('carrier-api', ['zip' => '90210']);   // an array is enco
 $receipt = Impex::send('ops-mail', ['sku' => $sku]);          // the channel's mail handler builds the mail
 $receipt = Impex::send('partner-sftp', new OutboundMessage(body: $json, id: 'catalogue'));
 
-$receipt->successful; // a 500 or a timeout is a failed receipt, not an exception
+$receipt->messageId;  // accepted, not delivered: this ledger row says how it went
+$receipt->runId;      // the run that sends it, and retries a failure
 ```
+
+A channel in either direction can name the `flow` its messages start, or a
+`flow_handler` that picks one from the message. An outbound channel with neither
+runs the built-in send; one with a flow sends when the flow calls
+`$this->deliver()`. See [Channels](docs/18-channels.md#flows-and-handlers).
 
 Every channel carries JSON only, whatever its transport. Inbound, a request
 whose content type is not `application/json`, `application/*+json` or
 `application/x-ndjson` is a `415` and a body that does not parse as its type a
 `422`, both recorded as failed and starting no flow. Outbound, a payload that
-is not valid JSON throws `NonJsonPayloadException` before anything leaves, and
+is not valid JSON throws `NonJsonPayloadException` and nothing is recorded, and
 one without a content type is sent as `application/json`. A payload too large
-to hold goes as a `stream` of JSON or NDJSON, checked as it is written: the
-first invalid byte fails the send with its offset, and a file drop is moved
-into place only once all of it was JSON. A mail channel sends a JSON payload too:
+to hold goes as a `stream` of JSON or NDJSON, checked and stored before
+anything is queued: the first invalid byte refuses it with its offset. A mail channel sends a JSON payload too:
 its `options.handler`, a `MailHandler`, builds the Mailable from it
 (`DefaultMailHandler` when unset), and the ledger records the payload, so a
 mail can be replayed. See [Channels](docs/18-channels.md#mail-handlers).
@@ -1015,6 +1022,7 @@ Impex stands on [refactor-circus/keystone](https://github.com/Refactor-Circus/Ke
 - [x] Run owners and the HTTP API
 - [x] MCP server with API parity
 - [x] Outbound channels and transports (http, mail, file), signing, mail recording
+- [x] Queued sends with retries, flows and handlers on channels in both directions
 - [x] Streams, subscriptions, push delivery and the feed
 - [x] Dashboard endpoints, `openapi.json` and the TypeScript client; the UI moved to Atrium v2
 

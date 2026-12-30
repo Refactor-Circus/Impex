@@ -11,7 +11,6 @@ use RefactorCircus\Impex\Domains\Message\Data\ListMessagesData;
 use RefactorCircus\Impex\Domains\Message\Events\MessagesListedActionEvent;
 use RefactorCircus\Impex\Domains\Message\Events\MessagesListingActionEvent;
 use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
-use RefactorCircus\Impex\Domains\Run\Models\RunModel;
 
 final class ListMessagesAction
 {
@@ -40,10 +39,7 @@ final class ListMessagesAction
 
         // A message with no run has no owner, so a viewer never sees it.
         if ($viewer !== null) {
-            $query->whereHas('run', function (Builder $runs) use ($viewer): void {
-                /** @var Builder<RunModel> $runs */
-                $runs->whereOwnedBy($viewer);
-            });
+            $query->whereRunOwnedBy($viewer);
         }
 
         if ($filters->direction !== null) {
@@ -55,7 +51,7 @@ final class ListMessagesAction
         }
 
         if ($filters->run !== null) {
-            $query->where('run_id', $filters->run);
+            $query->where(fn (Builder $messages) => $messages->where('run_id', $filters->run)->orWhere('started_run_id', $filters->run));
         }
 
         if ($filters->replayedFrom !== null) {

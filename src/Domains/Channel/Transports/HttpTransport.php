@@ -13,13 +13,10 @@ use RefactorCircus\Impex\Domains\Channel\Contracts\Signer;
 use RefactorCircus\Impex\Domains\Channel\Contracts\Transport;
 use RefactorCircus\Impex\Domains\Channel\Data\ChannelConfig;
 use RefactorCircus\Impex\Domains\Channel\Data\OutboundMessage;
-use RefactorCircus\Impex\Domains\Channel\Data\Receipt;
+use RefactorCircus\Impex\Domains\Channel\Data\TransportResult;
 use RefactorCircus\Impex\Domains\Channel\Exceptions\ChannelUnavailableException;
-use RefactorCircus\Impex\Domains\Channel\Exceptions\NonJsonPayloadException;
 use RefactorCircus\Impex\Domains\Channel\Support\EndpointGuard;
 use RefactorCircus\Impex\Domains\Channel\Support\ValidatingStream;
-use RefactorCircus\Impex\Domains\Message\Enums\Direction;
-use RefactorCircus\Impex\Domains\Message\Services\MessageRecorder;
 use Throwable;
 
 /**
@@ -30,26 +27,37 @@ use Throwable;
  * `guard` (forces the endpoint guard on a channel the application owns).
  *
  * A response outside 2xx and a request that never got one — a timeout, a
- * refused connection — are both recorded and returned as a failed receipt
- * rather than thrown, so a caller retrying deliveries decides what a failure
- * means, not the transport.
+ * refused connection — are both returned as a failed result rather than
+ * thrown. An answer that refuses the payload itself (400, 413, 415, 422) is
+ * not worth sending again; every other failure is.
  */
 final class HttpTransport implements Transport
 {
+    /**
+     * The answers that say the payload will never do.
+     */
+    private const array REFUSED = [400, 413, 415, 422];
+
     public function __construct(
         private readonly Http $http,
-        private readonly MessageRecorder $recorder,
         private readonly EndpointGuard $guard,
         private readonly Config $config,
         private readonly Container $container,
     ) {}
 
-    public function send(ChannelConfig $channel, OutboundMessage $message): Receipt
+    public function endpoint(ChannelConfig $channel, OutboundMessage $message): string
     {
-        $url = $message->endpoint ?? $this->string($channel->option('url'))
+        return $message->endpoint ?? $this->string($channel->option('url'))
             ?? throw ChannelUnavailableException::missingOption($channel->name, 'url');
+    }
+
+    public function send(ChannelConfig $channel, OutboundMessage $message): TransportResult
+    {
+        $url = $this->endpoint($channel, $message);
         $method = strtoupper($message->method ?? $this->string($channel->option('method')) ?? 'POST');
-        $id = $message->id ?? 'msg_'.Str::ulid();
+        // The same on every attempt, so the other side can tell a retry from
+        // a new message.
+        $id = $message->id ?? 'msg_'.($message->link('message_id') ?? Str::ulid());
         $body = $message->body ?? '';
 
         $headers = [...$this->headers($channel), ...$message->headers];
@@ -63,7 +71,6 @@ final class HttpTransport implements Transport
             $headers['Content-Encoding'] = 'gzip';
         }
 
-        $startedAt = microtime(true);
         $status = null;
         $error = null;
         $response = null;
@@ -91,46 +98,18 @@ final class HttpTransport implements Transport
                 $error = ['message' => sprintf('The endpoint answered %d.', $status), 'response' => $response];
             }
         } catch (Throwable $e) {
-            // An unsafe endpoint lands here too: recorded, and a failed
-            // receipt, like any other send that could not go out.
-            $error = ['message' => $e->getMessage(), 'class' => $e::class];
+            // An unsafe endpoint lands here too: a failed result, like any
+            // other send that could not go out.
+            $error = $e;
         }
 
-        // A streamed body is read to its end even when the other side
-        // stopped early, so it is checked, hashed and kept whole. Invalid
-        // JSON part way through aborted the upload; that is the error.
-        $stream?->drain();
-        $failure = $stream?->failure();
+        // A stream that stopped being JSON aborted the upload; that is the
+        // error, whatever the client made of it.
+        $error = $stream?->failure() ?? $error;
 
-        if ($failure !== null) {
-            $error = ['message' => $failure->getMessage(), 'class' => NonJsonPayloadException::class, 'offset' => $failure->offset];
-        }
-
-        $recorded = $this->recorder->record(
-            direction: Direction::Outbound,
-            channel: $channel->name,
-            transport: 'http',
-            endpoint: $url,
-            body: $body,
-            method: $method,
-            statusCode: $status,
-            headers: $this->recorder->filterHeaders($headers, $channel->storeHeaders),
-            runId: $message->link('run_id'),
-            stepId: $message->link('step_id'),
-            durationMs: (int) round((microtime(true) - $startedAt) * 1000),
-            error: $error,
-            deliveryId: $message->link('delivery_id'),
-            streamed: $stream?->recorded(),
-        );
-
-        return new Receipt(
-            successful: $error === null,
-            messageId: (string) $recorded->getKey(),
-            statusCode: $status,
-            durationMs: $recorded->duration_ms,
-            error: $error,
-            response: $response,
-        );
+        return $error === null
+            ? TransportResult::sent($status, $response, method: $method, headers: $headers)
+            : TransportResult::failed($error, $status, $response, ! in_array($status, self::REFUSED, true), method: $method, headers: $headers);
     }
 
     /**

@@ -307,6 +307,10 @@ stored cursor** — losing one window of work, not the whole job. This is why
 `lease_seconds` must sit above `max_step_seconds`: the lease must not expire
 while the step is legitimately still working.
 
+A step that was not resumable starts over. The lost attempt counts; one past
+its `tries()` gets a single second chance and then fails, so a step that keeps
+killing its worker does not run for ever.
+
 Batch seeding uses this same protocol internally, so seeding a million-row
 source is bounded the same way.
 

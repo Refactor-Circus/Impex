@@ -34,9 +34,11 @@ it('lists the registered flows with their effective schedule', function (): void
 
     $this->getJson('/impex/flows')
         ->assertOk()
-        ->assertJsonPath('data.0.slug', 'linear')
-        ->assertJsonPath('data.0.enabled', true)
-        ->assertJsonPath('data.0.schedule', '0 * * * *');
+        // Impex's own send flow, which can be paused like any other.
+        ->assertJsonPath('data.0.slug', 'impex:send')
+        ->assertJsonPath('data.1.slug', 'linear')
+        ->assertJsonPath('data.1.enabled', true)
+        ->assertJsonPath('data.1.schedule', '0 * * * *');
 });
 
 it('accepts a run and answers immediately rather than executing inline', function (): void {
@@ -239,6 +241,8 @@ it('lists channels without leaking their signing secrets', function (): void {
         'body_policy' => 'all',
         'verifies_signatures' => true,
         'flow' => 'linear',
+        'flow_handler' => null,
+        'retry' => null,
         'path' => null,
         'options' => [],
         'stored' => false,

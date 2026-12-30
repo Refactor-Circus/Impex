@@ -27,11 +27,8 @@ final class PingSubscriptionMcpRequest extends SubscriptionMcpRequest
         $receipt = app(PingSubscriptionAction::class)->execute($this->subscription());
 
         return Response::structured([
-            'successful' => $receipt->successful,
-            'status_code' => $receipt->statusCode,
-            'duration_ms' => $receipt->durationMs,
-            'error' => $receipt->error,
             'message_id' => $receipt->messageId,
+            'run_id' => $receipt->runId,
         ]);
     }
 }

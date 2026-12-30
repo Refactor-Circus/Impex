@@ -11,7 +11,7 @@ use RefactorCircus\Impex\Domains\Subscription\Models\SubscriptionModel;
 use RefactorCircus\Keystone\Contracts\ActionFinishedEvent;
 
 /**
- * A test delivery was sent.
+ * A test delivery was queued.
  */
 final class SubscriptionPingedActionEvent implements ActionFinishedEvent
 {

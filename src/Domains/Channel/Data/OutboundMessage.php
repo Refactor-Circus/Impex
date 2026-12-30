@@ -11,9 +11,9 @@ use JsonException;
  * streamed.
  *
  * Every channel carries JSON only, whatever its transport; ChannelSender
- * refuses a body that is not JSON before it leaves, and checks a stream
- * (one JSON document, or NDJSON with Content-Type: application/x-ndjson) as
- * it is sent. The channel supplies where and how;
+ * refuses a body or stream (one JSON document, or NDJSON with Content-Type:
+ * application/x-ndjson) that is not JSON before anything is recorded or
+ * sent. The channel supplies where and how;
  * the message supplies what. Anything set here wins over the channel's
  * options, so one channel can serve calls to several paths of the same
  * upstream.
@@ -27,7 +27,11 @@ final readonly class OutboundMessage
      * @param  array<string, string>  $headers
      * @param  string|null  $endpoint  A URL, a path on the channel's disk, or
      *                                 the recipients of a mail channel.
-     * @param  array{run_id?: string|null, step_id?: string|null, delivery_id?: string|null}  $links
+     * @param  string|null  $idempotencyKey  Sent twice on a channel, the same
+     *                                       key is one message and one run.
+     * @param  array{run_id?: string|null, step_id?: string|null, delivery_id?: string|null, message_id?: string|null}  $links
+     *                                                                                                                          The work that caused it: sent from inside a flow, the run and
+     *                                                                                                                          step are filled in. Impex sets `message_id`, the ledger row.
      */
     public function __construct(
         public ?string $body = null,
@@ -98,6 +102,28 @@ final readonly class OutboundMessage
             id: $this->id,
             idempotencyKey: $this->idempotencyKey,
             links: $this->links,
+        );
+    }
+
+    /**
+     * The same message with links added; those it already names win.
+     *
+     * @param  array<string, string|null>  $links
+     */
+    public function linked(array $links): self
+    {
+        /** @var array{run_id?: string|null, step_id?: string|null, delivery_id?: string|null, message_id?: string|null} $merged */
+        $merged = [...$links, ...array_filter($this->links, fn (?string $id): bool => $id !== null)];
+
+        return new self(
+            body: $this->body,
+            stream: $this->stream,
+            headers: $this->headers,
+            endpoint: $this->endpoint,
+            method: $this->method,
+            id: $this->id,
+            idempotencyKey: $this->idempotencyKey,
+            links: $merged,
         );
     }
 

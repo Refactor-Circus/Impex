@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RefactorCircus\Impex\Domains\Run\Support;
 
+use Illuminate\Support\Carbon;
 use Throwable;
 
 /**
@@ -23,6 +24,28 @@ final class Failure
             'file' => $error->getFile(),
             'line' => $error->getLine(),
         ];
+    }
+
+    /**
+     * Describe a failed attempt of a step that has several, keeping what the
+     * earlier ones ran into: the latest error at the top, and one entry per
+     * attempt under `attempts`, the last 20 of them.
+     *
+     * @param  array<string, mixed>|null  $previous  The step's error so far.
+     * @return array<string, mixed>
+     */
+    public static function attempt(Throwable $error, int $attempt, ?array $previous): array
+    {
+        $attempts = is_array($previous['attempts'] ?? null) ? array_values($previous['attempts']) : [];
+
+        $attempts[] = [
+            'attempt' => $attempt,
+            'at' => Carbon::now()->toIso8601String(),
+            'class' => $error::class,
+            'message' => $error->getMessage(),
+        ];
+
+        return [...self::describe($error), 'attempts' => array_slice($attempts, -20)];
     }
 
     /**

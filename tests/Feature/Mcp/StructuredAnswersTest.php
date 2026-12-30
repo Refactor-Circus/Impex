@@ -85,6 +85,11 @@ it('answers the run and ledger tools within their output schemas', function (): 
 
     expect($failed->refresh()->status)->toBe(RunStatus::Failed);
 
+    // What it did was undone, so there is nothing left to pick up.
+    mcpTool(RetryRunTool::class, ['run' => $failed->id])->assertHasErrors(['was rolled back']);
+
+    $failed = app(Impex::class)->run('impex:send');
+
     mcpTool(RetryRunTool::class, ['run' => $failed->id])->assertOk();
 });
 

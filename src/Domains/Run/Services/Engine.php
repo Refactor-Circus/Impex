@@ -17,6 +17,7 @@ use RefactorCircus\Impex\Domains\Batch\Models\BatchModel;
 use RefactorCircus\Impex\Domains\Flow\Contracts\Resumable;
 use RefactorCircus\Impex\Domains\Flow\Exceptions\FlowVersionMismatchException;
 use RefactorCircus\Impex\Domains\Flow\Services\FlowRegistry;
+use RefactorCircus\Impex\Domains\Run\Contracts\DoNotRetry;
 use RefactorCircus\Impex\Domains\Run\Contracts\RollbackStrategy;
 use RefactorCircus\Impex\Domains\Run\Data\Resume;
 use RefactorCircus\Impex\Domains\Run\Data\StepDeadline;
@@ -38,8 +39,10 @@ use RefactorCircus\Impex\Domains\Run\Exceptions\StepFailedException;
 use RefactorCircus\Impex\Domains\Run\Models\RunModel;
 use RefactorCircus\Impex\Domains\Run\Models\RunStepModel;
 use RefactorCircus\Impex\Domains\Run\Support\Context;
+use RefactorCircus\Impex\Domains\Run\Support\CurrentRun;
 use RefactorCircus\Impex\Domains\Run\Support\Failure;
 use RefactorCircus\Impex\Domains\Run\Support\Suspended;
+use RefactorCircus\Impex\Domains\Signal\Enums\TimerKind;
 use RefactorCircus\Impex\Domains\Signal\Models\SignalModel;
 use RefactorCircus\Impex\Domains\Signal\Models\TimerModel;
 use RefactorCircus\Impex\Domains\Signal\Services\Waits;
@@ -80,19 +83,12 @@ final class Engine
         private readonly Locks $locks,
         private readonly EngineOptions $options,
         private readonly Events $events,
+        private readonly CurrentRun $current,
     ) {}
 
     public function payloads(): PayloadStore
     {
         return $this->payloads;
-    }
-
-    /**
-     * Queue the first drive of a run.
-     */
-    public function start(RunModel $run): void
-    {
-        $this->jobs->drive($run);
     }
 
     /**
@@ -137,6 +133,14 @@ final class Engine
             return;
         }
 
+        $run = $step->run;
+
+        // Cancelling a run stops what is still queued, a retry waiting out
+        // its backoff included.
+        if (! $run instanceof RunModel || $run->status === RunStatus::Cancelled) {
+            return;
+        }
+
         $token = (string) Str::ulid();
 
         // Claim BEFORE executing. A unique (run_id, phase, sequence) alone would
@@ -169,7 +173,7 @@ final class Engine
         $step->refresh();
 
         try {
-            $result = $this->invoke($step);
+            $result = $this->current->during($runId, (string) $step->getKey(), fn (): mixed => $this->invoke($step));
         } catch (Throwable $e) {
             $this->recordFailure($step, $token, $e);
 
@@ -461,7 +465,7 @@ final class Engine
             // other parameter on its declared default instead of being padded
             // with nulls that mean something different.
             /** @phpstan-ignore-next-line handle() is declared by the concrete flow */
-            $result = $flow->handle(...$arguments);
+            $result = $this->current->during($runId, null, fn (): mixed => $flow->handle(...$arguments));
         } catch (Suspended) {
             $this->applyTags($run, $context);
 
@@ -709,43 +713,59 @@ final class Engine
 
     private function recordFailure(RunStepModel $step, string $token, Throwable $error): void
     {
+        $retry = $step->attempts < $step->max_attempts && ! $error instanceof DoNotRetry;
+
+        // Scoped to the lease token, as a success is: an attempt that lost
+        // its lease has no say in what happens to the step.
+        $written = RunStepModel::query()
+            ->whereKey($step->getKey())
+            ->where('lease_token', $token)
+            ->update([
+                'status' => ($retry ? StepStatus::Pending : StepStatus::Failed)->value,
+                'lease_token' => null,
+                'leased_until' => null,
+                'error' => json_encode($step->max_attempts > 1
+                    ? Failure::attempt($error, $step->attempts, $step->error)
+                    : Failure::describe($error)),
+                'completed_at' => $retry ? null : Carbon::now(),
+                'updated_at' => Carbon::now(),
+            ]);
+
+        if ($written === 0) {
+            return;
+        }
+
         $run = RunModel::query()->find($step->run_id);
 
-        if ($step->attempts < $step->max_attempts) {
-            RunStepModel::query()
-                ->whereKey($step->getKey())
-                ->where('lease_token', $token)
-                ->update([
-                    'status' => StepStatus::Pending->value,
-                    'lease_token' => null,
-                    'leased_until' => null,
-                    'error' => json_encode(Failure::describe($error)),
-                    'updated_at' => Carbon::now(),
-                ]);
-
+        if ($retry) {
             if ($run instanceof RunModel) {
-                $this->jobs->step($run, $step, $this->options->backoffSeconds($step->attempts));
+                $this->retryLater($run, $step);
             }
 
             return;
         }
-
-        RunStepModel::query()
-            ->whereKey($step->getKey())
-            ->where('lease_token', $token)
-            ->update([
-                'status' => StepStatus::Failed->value,
-                'lease_token' => null,
-                'leased_until' => null,
-                'error' => json_encode(Failure::describe($error)),
-                'completed_at' => Carbon::now(),
-                'updated_at' => Carbon::now(),
-            ]);
 
         $this->events->dispatch(new StepFailed((string) $step->run_id, (string) $step->getKey()));
 
         if ($run instanceof RunModel) {
             $this->dispatchDrive($run);
         }
+    }
+
+    /**
+     * Queue the next attempt once the step's wait is over: a delayed job, or
+     * a timer when the wait is longer than a queue can delay one.
+     */
+    private function retryLater(RunModel $run, RunStepModel $step): void
+    {
+        $delay = $step->backoffSeconds() ?? $this->options->backoffSeconds($step->attempts);
+
+        if ($delay > $this->options->maxQueueDelay()) {
+            $this->steps->timer($run, $step->sequence, TimerKind::StepRetry, Carbon::now()->addSeconds($delay), $step->phase);
+
+            return;
+        }
+
+        $this->jobs->step($run, $step, $delay);
     }
 }

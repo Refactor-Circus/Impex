@@ -143,8 +143,8 @@ With it on, every call acts as the authenticated user:
   detaching one needs `share`.
 - **`SignalPolicy`**: reading needs `view` on the run; delivering one needs
   `signal`.
-- **`MessagePolicy`**: a message follows its run, or `impex.messages.view`
-  reads every one. One with no run has no owner, so only that ability (or
+- **`MessagePolicy`**: a message follows the run that caused it and the run
+  it started, or `impex.messages.view` reads every one. One with neither has no owner, so only that ability (or
   authorization off) reads it.
 - **`ArtifactPolicy`**: reading needs `view` on the artifact's run, or
   `impex.artifacts.view`.

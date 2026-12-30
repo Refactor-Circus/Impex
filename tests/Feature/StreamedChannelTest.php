@@ -14,10 +14,9 @@ use RefactorCircus\Impex\Tests\Fixtures\Calls;
 use RefactorCircus\Impex\Tests\Fixtures\PayloadFlow;
 
 /*
- * Streamed sends: a payload too large to hold, sent as JSON or NDJSON and
- * checked as it is written. The first invalid byte stops the send, which is
- * recorded as failed with its offset, and a file drop never leaves a partial
- * file where the partner reads.
+ * Streamed sends: a payload too large to hold, sent as JSON or NDJSON. It is
+ * read to its end and stored when it is accepted, so an invalid byte refuses
+ * it with its offset before anything is recorded or sent.
  */
 
 beforeEach(function (): void {
@@ -59,6 +58,20 @@ function ndjson(int $rows): string
     return implode("\n", array_map(fn (int $n): string => json_encode(['sku' => "SKU-{$n}", 'qty' => $n]), range(1, $rows)))."\n";
 }
 
+/**
+ * Where a send was refused for not being JSON.
+ */
+function refusedOffset(string $channel, OutboundMessage $message): ?int
+{
+    try {
+        app(Impex::class)->send($channel, $message);
+    } catch (NonJsonPayloadException $e) {
+        return $e->offset;
+    }
+
+    return null;
+}
+
 it('streams NDJSON to a file drop, recording its size and sha256 and keeping the body', function (): void {
     $text = ndjson(5000);
 
@@ -66,8 +79,7 @@ it('streams NDJSON to a file drop, recording its size and sha256 and keeping the
 
     $message = MessageModel::query()->findOrFail($receipt->messageId);
 
-    expect($receipt->successful)->toBeTrue()
-        ->and(Storage::disk('drops')->get('out/feed-1.json'))->toBe($text)
+    expect(Storage::disk('drops')->get('out/feed-1.json'))->toBe($text)
         ->and(Storage::disk('drops')->allFiles())->toBe(['out/feed-1.json'])
         ->and($message->bytes)->toBe(strlen($text))
         ->and($message->body_sha256)->toBe(hash('sha256', $text))
@@ -80,34 +92,22 @@ it('streams a JSON array to a file drop', function (): void {
 
     $receipt = app(Impex::class)->send('drop', new OutboundMessage(stream: streamOf($text), id: 'feed-2'));
 
-    expect($receipt->successful)->toBeTrue()
-        ->and(Storage::disk('drops')->get('out/feed-2.json'))->toBe($text);
+    expect(Storage::disk('drops')->get('out/feed-2.json'))->toBe($text);
 });
 
-it('fails a stream at its first invalid line, recording the offset and leaving no partial file', function (): void {
+it('refuses a stream at its first invalid line, before anything is recorded or written', function (): void {
     $good = ndjson(3000);
     $text = $good."{\"sku\": oops}\n".ndjson(10);
 
-    $receipt = app(Impex::class)->send('drop', new OutboundMessage(stream: streamOf($text), headers: ['Content-Type' => 'application/x-ndjson'], id: 'feed-3'));
-
-    $message = MessageModel::query()->findOrFail($receipt->messageId);
-
-    expect($receipt->successful)->toBeFalse()
-        ->and($receipt->error['class'])->toBe(NonJsonPayloadException::class)
-        ->and($receipt->error['offset'])->toBe(strlen($good))
-        ->and($message->failed())->toBeTrue()
-        ->and($message->error['offset'])->toBe(strlen($good))
+    expect(refusedOffset('drop', new OutboundMessage(stream: streamOf($text), headers: ['Content-Type' => 'application/x-ndjson'])))->toBe(strlen($good))
+        ->and(MessageModel::query()->count())->toBe(0)
         ->and(Storage::disk('drops')->allFiles())->toBe([]);
 });
 
-it('fails a truncated JSON document, leaving no partial file', function (): void {
+it('refuses a truncated JSON document, before anything is written', function (): void {
     $text = substr(json_encode(array_map(fn (int $n): array => ['sku' => "SKU-{$n}"], range(1, 3000))), 0, -10);
 
-    $receipt = app(Impex::class)->send('drop', new OutboundMessage(stream: streamOf($text), id: 'feed-4'));
-
-    expect($receipt->successful)->toBeFalse()
-        ->and($receipt->error['message'])->toContain('ends before the JSON is complete')
-        ->and($receipt->error['offset'])->toBe(strlen($text))
+    expect(refusedOffset('drop', new OutboundMessage(stream: streamOf($text))))->toBe(strlen($text))
         ->and(Storage::disk('drops')->allFiles())->toBe([]);
 });
 
@@ -119,20 +119,18 @@ it('streams over HTTP as JSON, chunked, and records what went', function (): voi
 
     $message = MessageModel::query()->findOrFail($receipt->messageId);
 
-    expect($receipt->successful)->toBeTrue()
-        ->and($message->bytes)->toBe(strlen($text))
+    expect($message->bytes)->toBe(strlen($text))
         ->and($message->body_sha256)->toBe(hash('sha256', $text));
 
     Http::assertSent(fn (Request $request): bool => $request->hasHeader('Content-Type', 'application/x-ndjson'));
 });
 
-it('fails an HTTP stream that stops being JSON, with its offset', function (): void {
+it('refuses an HTTP stream that stops being JSON, with its offset', function (): void {
     Http::fake(['vendor.test/*' => Http::response(['ok' => true], 202)]);
 
-    $receipt = app(Impex::class)->send('feed', new OutboundMessage(stream: streamOf('[1,2,'.str_repeat('3,', 1000).'x]')));
+    expect(refusedOffset('feed', new OutboundMessage(stream: streamOf('[1,2,'.str_repeat('3,', 1000).'x]'))))->toBe(2005);
 
-    expect($receipt->successful)->toBeFalse()
-        ->and($receipt->error['offset'])->toBe(2005);
+    Http::assertNothingSent();
 });
 
 it('refuses a stream whose content type is not JSON or NDJSON', function (): void {
@@ -176,4 +174,18 @@ it('takes NDJSON inbound, and refuses a line that is not JSON', function (): voi
     $receive("{\"sku\":\"A\"}\nsku,B\n")->assertStatus(422);
 
     expect(Calls::count('ingest'))->toBe(1);
+});
+
+it('stores a streamed body whole, whatever characters fall on a chunk boundary', function (): void {
+    config()->set('impex.artifacts.inline_threshold', 1024);
+    $line = json_encode(['name' => 'Schloß "42\\" 🔐 Ünïcode', 'raw' => '🔐ß'], JSON_UNESCAPED_UNICODE)."\n";
+
+    // Three shifts, so escapes and surrogate pairs land across the reads.
+    foreach (['1', '1234', '1234567'] as $shift) {
+        $text = $shift."\n".str_repeat($line, 4000);
+
+        app(Impex::class)->send('drop', new OutboundMessage(stream: streamOf($text), headers: ['Content-Type' => 'application/x-ndjson'], id: 'u'.$shift));
+
+        expect(Storage::disk('drops')->get("out/u{$shift}.json") === $text)->toBeTrue();
+    }
 });

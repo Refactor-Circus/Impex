@@ -720,6 +720,10 @@ export interface components {
             body_policy: "all" | "failures" | "none";
             verifies_signatures: boolean;
             flow: string | null;
+            flow_handler: string | null;
+            retry: {
+                [key: string]: unknown;
+            } | null;
             path: string | null;
             options: {
                 [key: string]: unknown;
@@ -775,6 +779,7 @@ export interface components {
         MessageResource: {
             id: string;
             run_id: string | null;
+            started_run_id: string | null;
             step_id: string | null;
             /** @enum {string} */
             direction: "inbound" | "outbound";
@@ -797,6 +802,8 @@ export interface components {
             error: {
                 [key: string]: unknown;
             } | null;
+            response_preview: string | null;
+            sent_at: string | null;
             replayed_from_id: string | null;
             replayed_by_type: string | null;
             replayed_by_id: string | null;
@@ -952,7 +959,14 @@ export interface components {
             transport: string;
             status?: components["schemas"]["ChannelStatus"];
             body_policy?: components["schemas"]["BodyPolicy"];
-            options?: string[];
+            options?: {
+                flow?: string | null;
+                flow_handler?: string | null;
+                retry?: {
+                    tries?: number;
+                    backoff?: string;
+                };
+            };
             credentials?: string[];
         };
         /** StoreFlowRunRequest */
@@ -1064,7 +1078,14 @@ export interface components {
             transport?: string;
             status?: components["schemas"]["ChannelStatus"];
             body_policy?: components["schemas"]["BodyPolicy"];
-            options?: string[];
+            options?: {
+                flow?: string | null;
+                flow_handler?: string | null;
+                retry?: {
+                    tries?: number;
+                    backoff?: string;
+                };
+            };
             credentials?: string[];
         };
         /** UpdateSubscriberRequest */
@@ -1185,8 +1206,12 @@ export interface operations {
                             /** @enum {string} */
                             body_policy: "all" | "failures" | "none";
                             verifies_signatures: boolean;
-                            /** @description The flow an inbound channel starts. */
+                            /** @description The flow a message on the channel starts. Null starts nothing inbound, and the built-in send outbound. */
                             flow: string | null;
+                            /** @description The class that picks the flow from the message, when the channel names one. */
+                            flow_handler: string | null;
+                            /** @description The channel's own retries: tries, and backoff in seconds. Null uses the application's default. */
+                            retry: Record<string, never> | null;
                             path: string | null;
                             /** @description Transport settings. */
                             options: Record<string, never>;
@@ -1560,7 +1585,10 @@ export interface operations {
                     "application/json": {
                         data: {
                             id: string;
+                            /** @description The run that caused the message, when a run did. */
                             run_id: string | null;
+                            /** @description The run the message started: its channel's flow, or for an outbound message the built-in send. */
+                            started_run_id: string | null;
                             step_id: string | null;
                             /** @enum {string} */
                             direction: "inbound" | "outbound";
@@ -1579,7 +1607,12 @@ export interface operations {
                             delivery_id: string | null;
                             signature_valid: boolean | null;
                             duration_ms: number | null;
+                            /** @description What the last attempt ran into. */
                             error: Record<string, never> | null;
+                            /** @description The start of what the other side answered. */
+                            response_preview: string | null;
+                            /** @description When an outbound message got across. Null while it is queued or being retried, and when it failed. */
+                            sent_at: string | null;
                             /** @description The message this one replays, when it is a replay. */
                             replayed_from_id: string | null;
                             /** @description The morph type of who replayed it. */
@@ -2758,18 +2791,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
                         data: {
-                            successful: string;
-                            status_code: string;
-                            duration_ms: string;
-                            error: string;
                             message_id: string;
+                            run_id: string;
                         };
                     };
                 };
@@ -3096,18 +3126,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
                         data: {
-                            successful: string;
-                            status_code: string;
-                            duration_ms: string;
-                            error: string;
                             message_id: string;
+                            run_id: string;
                         };
                     };
                 };

@@ -55,12 +55,14 @@ it('records an inbound webhook and starts the flow bound to the channel', functi
         ->and($message->channel)->toBe('supplier-feed')
         ->and($message->signature_valid)->toBeTrue()
         ->and($message->body_preview)->toBe($body)
-        ->and($message->run_id)->not->toBeNull()
+        // The run it started; no run caused it.
+        ->and($message->started_run_id)->not->toBeNull()
+        ->and($message->run_id)->toBeNull()
         // Only the headers the channel asked for: webhook headers routinely
         // carry credentials.
         ->and(array_keys($message->headers))->toBe(['content-type', 'x-request-id']);
 
-    expect($message->run->refresh()->status)->toBe(RunStatus::Completed)
+    expect($message->startedRun->refresh()->status)->toBe(RunStatus::Completed)
         ->and(Calls::count('ingest'))->toBe(1);
 });
 

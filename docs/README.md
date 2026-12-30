@@ -33,7 +33,7 @@ no UI; the optional one is Atrium 2.1, which calls the API through that client.
 | [Testing](15-testing.md) | Testing flows in a host application |
 | [Child workflows](16-children.md) | Running a flow from a flow, and close policies |
 | [Versioning](17-versioning.md) | Branching old runs down old code, and deadlines |
-| [Channels and transports](18-channels.md) | Ways in and out, `Impex::send()`, signing, the endpoint guard, mail |
+| [Channels and transports](18-channels.md) | Ways in and out, `Impex::send()`, flows, retries, signing, the endpoint guard, mail |
 | [Subscriptions](19-subscriptions.md) | Streams, subscribers, push delivery, the feed, exports |
 
 ## The shape of it in one page

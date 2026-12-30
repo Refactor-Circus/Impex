@@ -128,9 +128,7 @@ final class ShowRunStatsAction
             ->where('occurred_at', '>=', $since);
 
         if ($viewer !== null) {
-            $query->whereHas('run', function (Builder $runs) use ($viewer): void {
-                $runs->whereOwnedBy($viewer);
-            });
+            $query->whereRunOwnedBy($viewer);
         }
 
         return $query;

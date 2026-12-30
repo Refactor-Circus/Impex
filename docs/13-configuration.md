@@ -131,6 +131,8 @@ Defaults for sending through outbound channels. A channel's own `options` win.
 | `signer` | `StandardWebhooksSigner::class` | Signs the body of every HTTP send through a channel that has a secret. `null` signs nothing. |
 | `guard` | `true` | Refuse endpoints an outside party supplied (owned channels, or `options.guard`) that resolve to private or reserved addresses. Leave it on outside tests. |
 | `allow_insecure` | `false` | Permit plain `http://` for guarded endpoints. |
+| `retry.tries` | `5` | Attempts in all before a send fails. |
+| `retry.backoff` | `[60, 300, 900, 3600]` | Seconds to wait after each failed attempt; the last repeats. |
 
 See [Channels and transports](18-channels.md#the-endpoint-guard).
 
@@ -363,9 +365,11 @@ with `Impex::streams()->register()`. See [Subscriptions](19-subscriptions.md).
 | `signature_validator` | `HmacSha256Validator::class` | Inbound. Or `StandardWebhooksValidator::class`, or your own. |
 | `profile` | `ProcessEverything::class` | Inbound: which requests start a run. |
 | `idempotency_header` | `null` | Inbound. |
-| `flow` | `null` | Inbound: the flow a request starts. |
+| `flow` | `null` | The flow a message starts, both directions. |
+| `flow_handler` | `null` | A `ChannelHandler` class that picks the flow from the message. |
+| `retry` | `null` | Outbound: `tries` and `backoff`, each falling back to `impex.outbound.retry`. |
 | `store_headers` | `[]` | Headers kept in the ledger, both directions. |
-| `queue` | `null` | Reserved; not read by the engine. |
+| `queue` | `null` | The queue the runs its messages start go on. |
 | `path` | `null` | Inbound: a custom receive path, default `channels/{name}`. |
 
 A channel stored in `impex_channels` under the same name wins. See

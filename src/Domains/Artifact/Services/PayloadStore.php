@@ -111,7 +111,9 @@ final class PayloadStore
 
             $buffer = $carry.$read;
             // A character cut by the chunk boundary waits for the next chunk.
-            $whole = mb_strcut($buffer, 0, strlen($buffer), 'UTF-8');
+            // Cutting one byte short always leaves the last character over,
+            // whole or not; mb_strcut() at full length would keep a part.
+            $whole = mb_strcut($buffer, 0, strlen($buffer) - 1, 'UTF-8');
             $carry = substr($buffer, strlen($whole));
             $write(substr((string) json_encode($whole, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE), 1, -1));
         }
@@ -161,6 +163,54 @@ final class PayloadStore
         }
 
         return $inline['value'] ?? null;
+    }
+
+    /**
+     * Read a large string back without holding it: the reverse of
+     * putStream(), decoded chunk by chunk into a temp stream.
+     *
+     * @return resource
+     */
+    public function readStream(string $artifactId): mixed
+    {
+        $artifact = ArtifactModel::query()->find($artifactId);
+        $source = $artifact instanceof ArtifactModel ? $this->filesystem->disk($artifact->disk)->readStream($artifact->path) : null;
+        $target = fopen('php://temp/maxmemory:'.(4 * 1024 * 1024), 'w+b');
+
+        if (! is_resource($source)) {
+            throw PayloadException::artifactMissing($artifactId);
+        }
+
+        if ($target === false) {
+            throw PayloadException::notSerializable(new RuntimeException('Impex could not open a temp stream to decode the payload.'));
+        }
+
+        // The envelope around the string: {"value":"..."}
+        fread($source, strlen('{"value":"'));
+        $buffer = '';
+
+        do {
+            $buffer .= (string) fread($source, 65536);
+            $last = feof($source);
+            // The closing `"}` is held back until it is known to be the end.
+            $body = $last ? substr($buffer, 0, -2) : substr($buffer, 0, max(0, strlen($buffer) - 2));
+            // Whole characters only: an escape, or a pair of them, may be cut
+            // by the chunk boundary and waits for the next chunk.
+            preg_match('/\A(?:[^\\\\]++|\\\\[^u]|\\\\u(?:[dD][89abAB][0-9a-fA-F]{2}\\\\u[0-9a-fA-F]{4}|(?![dD][89abAB])[0-9a-fA-F]{4}))*+/s', $body, $whole);
+            $part = $whole[0] ?? '';
+
+            if ($part === '' && $body !== '' && ($last || strlen($body) > 64)) {
+                throw PayloadException::artifactMissing($artifactId);
+            }
+
+            fwrite($target, (string) json_decode('"'.$part.'"', false, 512, JSON_THROW_ON_ERROR));
+            $buffer = substr($buffer, strlen($part));
+        } while (! $last);
+
+        fclose($source);
+        rewind($target);
+
+        return $target;
     }
 
     /**

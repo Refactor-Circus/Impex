@@ -18,6 +18,14 @@ through Eloquent. This is the hottest table in an application that sends a
 million deliveries a day, so no `MessageModel` lifecycle events fire per row;
 only `MessageRecorded` does, carrying the new row's id.
 
+An outbound channel message is recorded **before** it is sent, and each attempt
+writes its result on that same row: `status_code`, `duration_ms`, `error`,
+`response_preview`, and `sent_at` once it got across.
+
+A message names up to two runs. `run_id` is the run that **caused** it (a flow
+that sent it); `started_run_id` is the run it **started** (a webhook's flow, or
+the run that sends an outbound message).
+
 ### Bodies
 
 | Body | Where it goes |
@@ -25,7 +33,7 @@ only `MessageRecorded` does, carrying the new row's id.
 | Up to `impex.artifacts.inline_threshold` | Whole, in the row's `body` column |
 | Larger | The artifact disk, referenced by `body_artifact_id`, so a 40MB supplier feed does not land in a column |
 | Binary (not valid UTF-8) | Base64'd first, with `body_encoding: base64` — a text column and the artifact's JSON envelope both need valid UTF-8 |
-| A channel send's `stream` | Spooled as it is sent, then kept like any body (in the row or as an artifact, by the body policy) without being held in memory; its size and sha256 are always kept |
+| A channel send's `stream` | Spooled and stored when it is accepted, like any body (in the row or as an artifact) without being held in memory; the body policy applies once it was sent, and its size and sha256 are always kept |
 | An `Impex::http()` request body above `impex.messages.max_recorded_bytes` or that cannot be rewound | Not kept: recorded by size alone, so recording never holds a whole feed in memory |
 
 `body_preview` keeps the first `impex.messages.preview_bytes` of a text body
@@ -88,7 +96,9 @@ An inbound channel is a named way in.
 { "message": "Accepted.", "message_id": "01JQ…", "run_id": "01JQ…" }
 ```
 
-A channel with no `flow` answers `202` with only `message_id`. Channels stored
+A channel can name a `flow_handler` instead of a `flow`, which picks the flow
+from the message ([Flows and handlers](18-channels.md#flows-and-handlers)). One
+that starts nothing answers `202` with only `message_id`. Channels stored
 at runtime receive on the same generic endpoint. An outbound or disabled
 channel answers `404`.
 
@@ -176,11 +186,13 @@ A request the profile rejects is still recorded and still answered `202`
 
 ## Outbound
 
-Send through an outbound channel and the transport records the crossing,
-success or failure:
+A send through an outbound channel is recorded, then queued. The receipt names
+the message and the run that sends it:
 
 ```php
 $receipt = Impex::send('carrier-api', ['skus' => $skus]);
+
+MessageModel::find($receipt->messageId)->sent_at;   // null until it got across
 ```
 
 See [Channels](18-channels.md#outbound). Two lower-level tools remain for
@@ -238,6 +250,7 @@ MessageModel::query()->where('direction', Direction::Inbound)->latest('occurred_
 MessageModel::query()->where('delivery_id', $deliveryId)->first();   // what a subscription delivery sent
 
 $run->messages;                       // everything this run caused
+MessageModel::query()->where('started_run_id', $run->id)->first();   // what started it
 ```
 
 ```
@@ -261,10 +274,12 @@ A replay takes the path the original took. Inbound, the body is recorded on
 its channel and handed to the channel's flow exactly as a webhook is (the
 channel's profile is asked, the flow starts on the channel's queue), which
 starts a new run; the signature is not checked again, since an operator, not
-the upstream, sent it. Outbound, it is sent again through the channel's
-transport, to the endpoint the original went to, with the channel's headers,
-signing and endpoint guard, and with a fresh message id, so a receiver that
-dedupes by `webhook-id` does not drop it.
+the upstream, sent it. Outbound, it is recorded and queued like any
+send: a new run takes it to the endpoint the original went to, with the
+channel's headers, signing, endpoint guard and retries, and with a fresh message
+id, so a receiver that dedupes by `webhook-id` does not drop it. The answer
+means queued: the new message says how it went. (Retrying the original's run
+instead, with `Impex::retry()`, sends the same message again under its own id.)
 
 The ledger is write-once: the original never changes. The replay is a new
 message whose `replayed_from_id` names the original, with `replayed_by_type`
@@ -275,8 +290,9 @@ the replay's id and a summary of the edit (lines added and removed, sizes,
 sha256s), never the body.
 
 Only failed messages can be replayed with `impex.messages.replay`: an error,
-an answer of 400 or more, a signature that did not check out, or an inbound
-message whose run failed. `impex.messages.replay-any` replays any message.
+an answer of 400 or more, a signature that did not check out, or a message
+whose run failed. A message whose run is still going, retrying included, has not
+failed yet. `impex.messages.replay-any` replays any message.
 
 A replay is refused with a `422` when:
 
@@ -284,6 +300,7 @@ A replay is refused with a `422` when:
   it is gone;
 - the channel is no longer configured, faces the other way, is disabled, or
   (inbound) starts no flow;
+- an outbound original is still being sent: wait for its run, or cancel it;
 - the body is not JSON, edited or not: channels carry JSON only, so a body
   recorded before v2.1.0 (a CSV drop, a MIME mail) or through
   `Impex::http()` or `Impex::record()` in another format has no way back

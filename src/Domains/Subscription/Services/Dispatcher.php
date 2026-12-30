@@ -12,7 +12,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use RefactorCircus\Impex\Domains\Channel\Data\ChannelConfig;
 use RefactorCircus\Impex\Domains\Channel\Data\OutboundMessage;
-use RefactorCircus\Impex\Domains\Channel\Data\Receipt;
+use RefactorCircus\Impex\Domains\Channel\Data\SendResult;
 use RefactorCircus\Impex\Domains\Channel\Models\ChannelModel;
 use RefactorCircus\Impex\Domains\Channel\Services\ChannelRegistry;
 use RefactorCircus\Impex\Domains\Channel\Services\ChannelSender;
@@ -101,17 +101,18 @@ final class Dispatcher
     }
 
     /**
-     * Send a body to the subscription's channel, recorded against it.
+     * Send a batch to the subscription's channel, recorded against it.
+     *
+     * Sent here rather than from a run of its own: this is already a queued
+     * job, and the next batch may not go before this one has arrived. The
+     * subscription's own backoff does the retrying.
      *
      * @param  array<string, mixed>  $envelope
      */
-    public function send(SubscriptionModel $subscription, array $envelope, string $id, ?string $deliveryId = null): Receipt
+    private function send(SubscriptionModel $subscription, array $envelope, string $id, string $deliveryId): SendResult
     {
-        $channel = $this->channel($subscription);
-        $links = ['delivery_id' => $deliveryId];
-
         // A mail channel's handler builds the digest from the same envelope.
-        return $this->sender->send($channel, OutboundMessage::json($envelope, id: $id, links: $links));
+        return $this->sender->send($this->channel($subscription), OutboundMessage::json($envelope, id: $id, links: ['delivery_id' => $deliveryId]));
     }
 
     private function drain(string $subscriptionId, int $budget): int
@@ -175,7 +176,7 @@ final class Dispatcher
 
         // The same range keeps the same id across retries, so a subscriber
         // that already processed it can tell a redelivery from new work.
-        $receipt = $this->send(
+        $result = $this->send(
             $subscription,
             $this->envelope($subscription, $entries, cursor: $last),
             sprintf('%s.%d-%d', $subscription->id, $first, $last),
@@ -186,24 +187,24 @@ final class Dispatcher
 
         // The attempt and its outcome commit together: one commit per batch
         // instead of two, and never a recorded success whose cursor did not
-        // move. The ledger row was written by the transport, outside any
+        // move. The ledger row was written around the send, outside any
         // transaction, because none is held open across an HTTP call.
-        $disabled = $this->db->transaction(function () use ($subscription, $receipt, $deliveryId, $first, $last, $raw, $now): bool {
+        $disabled = $this->db->transaction(function () use ($subscription, $result, $deliveryId, $first, $last, $raw, $now): bool {
             $this->db->table(Tables::name('deliveries'))->insert([
                 'id' => $deliveryId,
                 'subscription_id' => $subscription->id,
                 'first_event_id' => $first,
                 'last_event_id' => $last,
                 'events' => count($raw),
-                'status' => ($receipt->successful ? DeliveryStatus::Succeeded : DeliveryStatus::Failed)->value,
-                'message_id' => $receipt->messageId,
-                'status_code' => $receipt->statusCode,
-                'duration_ms' => $receipt->durationMs,
-                'error' => $receipt->error === null ? null : json_encode($receipt->error),
+                'status' => ($result->successful ? DeliveryStatus::Succeeded : DeliveryStatus::Failed)->value,
+                'message_id' => $result->messageId,
+                'status_code' => $result->statusCode,
+                'duration_ms' => $result->durationMs,
+                'error' => $result->error === null ? null : json_encode($result->error),
                 'attempted_at' => $now,
             ]);
 
-            if ($receipt->successful) {
+            if ($result->successful) {
                 $this->db->table(Tables::name('subscriptions'))->where('id', $subscription->id)->update([
                     'cursor' => $last,
                     'failures' => 0,
@@ -215,20 +216,20 @@ final class Dispatcher
                 return false;
             }
 
-            return $this->fail($subscription, $receipt);
+            return $this->fail($subscription, $result);
         });
 
         if ($disabled) {
             $this->events->dispatch(new SubscriptionDisabled($subscription->id));
         }
 
-        return $receipt->successful;
+        return $result->successful;
     }
 
     /**
      * Back off, or switch the subscription off. Whether it was switched off.
      */
-    private function fail(SubscriptionModel $subscription, Receipt $receipt): bool
+    private function fail(SubscriptionModel $subscription, SendResult $result): bool
     {
         $failures = $subscription->failures + 1;
 
@@ -240,7 +241,7 @@ final class Dispatcher
         $this->db->table(Tables::name('subscriptions'))->where('id', $subscription->id)->update([
             'failures' => $failures,
             'paused_until' => Carbon::now()->addSeconds($this->backoff->seconds($failures)),
-            'last_error' => json_encode($receipt->error),
+            'last_error' => json_encode($result->error),
             ...($disable ? ['status' => SubscriptionStatus::Disabled->value, 'disabled_at' => Carbon::now()] : []),
         ]);
 
@@ -254,7 +255,10 @@ final class Dispatcher
             && ($subscription->paused_until === null || $subscription->paused_until->isPast());
     }
 
-    private function channel(SubscriptionModel $subscription): ChannelConfig
+    /**
+     * The channel a subscription is pushed through.
+     */
+    public function channel(SubscriptionModel $subscription): ChannelConfig
     {
         $channel = $subscription->channel;
 
