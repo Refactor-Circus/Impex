@@ -360,9 +360,9 @@ with `Impex::streams()->register()`. See [Subscriptions](19-subscriptions.md).
 | `status` | `'active'` | `active` or `disabled`. A disabled channel neither sends nor receives. |
 | `signing_secret` | `null` | Shorthand for `credentials.signing_secret`. |
 | `signature_header` | `'X-Signature'` | |
-| `signature_validator` | `HmacSha256Validator::class` | Inbound. Or `StandardWebhooksValidator::class`, or your own. |
+| `signature_validator` | `HmacSha256Validator::class` | Inbound. Or `StandardWebhooksValidator::class`, `SharedSecretValidator::class`, or your own. |
 | `profile` | `ProcessEverything::class` | Inbound: which requests start a run. |
-| `idempotency_header` | `null` | Inbound. |
+| `idempotency_header` | `null` | Inbound. A key over 191 characters is stored as its hash. |
 | `flow` | `null` | Inbound: the flow a request starts. |
 | `store_headers` | `[]` | Headers kept in the ledger, both directions. |
 | `queue` | `null` | Reserved; not read by the engine. |

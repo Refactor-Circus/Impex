@@ -108,13 +108,16 @@ writes and the other reads the winner's row back instead of failing.
 
 Set `idempotency_header` and a redelivered webhook returns the original message
 and run instead of starting a second one. The run is started under the same key,
-and a run's key is unique per flow.
+and a run's key is unique per flow. A key that would not fit its column (over
+191 characters, or not UTF-8) is stored as `sha256:` and its hash, so two long
+keys never look like one delivery; a key that starts with `sha256:` is hashed
+too.
 
 ### Signature validation
 
-Two validators ship, `HmacSha256Validator` (the default) and
-`StandardWebhooksValidator`, and both accept any of the channel's secrets so a
-sender can rotate without a gap. See
+Three validators ship, `HmacSha256Validator` (the default),
+`StandardWebhooksValidator` and `SharedSecretValidator`, and all accept any of
+the channel's secrets so a sender can rotate without a gap. See
 [Channels](18-channels.md#inbound). Every other upstream signs differently:
 
 ```php

@@ -60,11 +60,11 @@ touches the database. Stored inbound channels are served by the generic
 | `options` | `[]` | Transport settings — a URL, a mailer, a disk. See below. |
 | `credentials` | `[]` | Secrets: `signing_secret`, and older `secrets` still accepted. Encrypted at rest when stored; never returned. |
 | `signing_secret` | `null` | Shorthand for `credentials.signing_secret` in config. |
-| `signature_header` | `X-Signature` | Header the HMAC validator and signer use. |
+| `signature_header` | `X-Signature` | Header the HMAC validator and signer use, and the one `SharedSecretValidator` reads the secret from. |
 | `signature_validator` | `HmacSha256Validator` | Inbound: how a request proves its sender. |
 | `profile` | `ProcessEverything` | Inbound: which requests start a run. |
 | `flow` | `null` | Inbound: the flow a request starts. |
-| `idempotency_header` | `null` | Inbound: header carrying the sender's dedupe key. |
+| `idempotency_header` | `null` | Inbound: header carrying the sender's dedupe key. A key over 191 characters is stored as `sha256:` and its hash. |
 | `store_headers` | `[]` | Headers kept in the ledger. `['*']` keeps everything, deliberately. |
 | `queue` | `null` | Reserved; not read by the engine. |
 | `path` | `null` | Inbound, configured only: a custom path, default `channels/{name}`. |
@@ -88,13 +88,14 @@ included) is a `422`. A `415` or `422` is recorded as failed, with its error,
 starts no flow, and keeps no idempotency key, so the sender's corrected retry
 is not taken for a duplicate.
 
-Two validators ship. Both **fail closed**: a channel with no secret accepts
+Three validators ship. All **fail closed**: a channel with no secret accepts
 nothing.
 
 | Validator | Scheme |
 |---|---|
 | `HmacSha256Validator` (default) | Hex HMAC-SHA256 of the raw body in `signature_header`. |
 | `StandardWebhooksValidator` | [Standard Webhooks](https://www.standardwebhooks.com): `webhook-id`, `webhook-timestamp`, `webhook-signature`, signed over `{id}.{timestamp}.{body}`. A timestamp outside `options.tolerance_seconds` (300) is refused even with a good signature: it is a replay, or a clock wrong enough that the sender should hear about it. |
+| `SharedSecretValidator` | The secret itself in `signature_header`, for a sender that cannot sign. It proves the sender, not that the body arrived unchanged, so use it only over HTTPS and only when neither of the others is possible. That header is never kept in the ledger, whatever `store_headers` says. |
 
 ```php
 'partner-hooks' => [
@@ -106,7 +107,7 @@ nothing.
 ],
 ```
 
-Both accept **any** of the channel's secrets — `signing_secret` and every entry
+All accept **any** of the channel's secrets — `signing_secret` and every entry
 in `credentials.secrets` — so a sender can rotate without a window in which its
 deliveries are refused.
 

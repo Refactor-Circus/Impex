@@ -346,8 +346,9 @@ request, responds `202`, and queues the bound flow. A request with a bad
 signature is still recorded — it is evidence of what an upstream sent — but
 starts no run. Only the headers you name are stored, because webhook headers
 routinely carry credentials. `signature_validator` picks the scheme:
-`HmacSha256Validator` (the default) or `StandardWebhooksValidator`
-(standardwebhooks.com, with a replay window). Every secret in
+`HmacSha256Validator` (the default), `StandardWebhooksValidator`
+(standardwebhooks.com, with a replay window) or `SharedSecretValidator` (the
+secret itself in the header, for a sender that cannot sign). Every secret in
 `credentials.secrets` is accepted beside `signing_secret`, so a sender can
 rotate without a gap.
 
