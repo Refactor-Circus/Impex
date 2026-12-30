@@ -2,10 +2,6 @@
 
 ## [Unreleased](https://github.com/Refactor-Circus/Impex/compare/v4.0.0...HEAD)
 
-### Changed
-
-- Development no longer uses Ringside, Ring Master or the shared `refactor-circus/standards` package: they are gone from `require-dev`, the Composer repositories and plugins, CI, `.gitignore` and the agent hooks, along with `ring-master.yml`. `AGENTS.md` keeps the workflow rules and points only at this package's own standards in `docs/agent/`.
-
 ## [v4.0.0](https://github.com/Refactor-Circus/Impex/compare/v3.0.2...v4.0.0) - 2026-12-21
 
 Released as v4.0.0, a major release. See UPGRADE.md.
@@ -22,7 +18,7 @@ Released as v4.0.0, a major release. See UPGRADE.md.
 ### Fixed
 
 - `Impex::runSync()` and `Flows::run()` no longer execute the signal or timer step a parked run waits on. The sync driver claimed it as an action, failed it, and the run could then never time out or wake from a sleep. A parked run now comes back `waiting` with its step untouched, and resumes once when the signal arrives or the timer fires. `Engine::executeStep()` executes only action and rollback steps (`StepType::isExecutable()`), so redelivering a parked step is a no-op too.
-- `composer local:update` resolves the sibling checkouts again (the generated `composer.local.json` accepts their `dev-main`), and Ring Master job worktrees regenerate it instead of copying the checkout's, which could predate a repository (`refactor-circus/keen`) and fail to install.
+- `composer local:update` resolves the sibling checkouts again (the generated `composer.local.json` accepts their `dev-main`), and a new worktree regenerates it instead of copying the checkout's, which could predate a repository (`refactor-circus/keen`) and fail to install.
 - The scheduled `impex:tick` now runs in the foreground with a five-minute overlap lock, instead of in the background with Laravel's 24-hour default. On a serverless scheduler (Vapor) a backgrounded tick stalled once the invocation was frozen, with its lock held, and a killed tick's lock skipped every sweep for a day, so lapsed leases and due timers waited (timers fired about 50 minutes late in production). Both are configurable: `impex.timers.background` (`IMPEX_TICK_IN_BACKGROUND`) and `impex.timers.overlap_minutes` (`IMPEX_TICK_OVERLAP_MINUTES`).
 - Composer no longer ignores `PKSA-4hy6-m98j-dz9f`, `PKSA-8qx3-n5y5-vvnd`, `PKSA-88pq-9bwm-q4nh`: Packagist has corrected those advisories' version ranges, so the ignore entries are no longer needed.
 
@@ -139,8 +135,6 @@ public function build(array $payload, ChannelConfig $channel): Mailable
 
 'ops-mail' => ['direction' => 'outbound', 'transport' => 'mail', 'options' => ['to' => 'ops@example.com', 'handler' => LowStockMailHandler::class]],
 
-
-
    ```
 A subscription delivered by mail needs no handler: `DefaultMailHandler` sends its digest.
 13. Remove the `impex` mailer from `config/mail.php` (point `default` back at the real mailer) and the `mail` block from a published `config/impex.php`. The application's own mail, notifications and password resets are no longer in the ledger; to keep a mail there, send it through a mail channel with a handler.
@@ -193,7 +187,7 @@ Impex is now a JSON API and an MCP server, with no PHP UI. The Atrium PHP plugin
 - **The Atrium config keys moved to Atrium.** `impex.ui.enabled`, `impex.atrium.features`, `impex.atrium.show_all` and `impex.atrium.run_link.screens` are removed from `config/impex.php` and are no longer read. Their settings move to Atrium's `atrium.integrations.impex.*` keys; see Atrium v2's upgrade guide. Delete the `ui` and `atrium` sections from a published `config/impex.php`.
 - **`ImpexSupportFeature` was removed** (`RefactorCircus\Impex\Atrium\Features\ImpexSupportFeature`). Remove any `Feature::for(null)->deactivate(ImpexSupportFeature::class)` call and any reference in your config. A Pennant value stored under its name is no longer read and can be purged.
 - **The `impex-views` and `impex-lang` publish tags were removed**, with `resources/views` and `lang/`. Every view and translation belonged to the Atrium UI. Delete any published copies under `resources/views/vendor/impex` and `lang/vendor/impex`.
-- **Operator mode has no API equivalent yet (see D-006 in `docs/agent/specs/2026-11-23-0943-impex-v2-api-and-mcp-only/decisions.md`).** `impex.atrium.show_all` let dashboard operators see and handle every run. Nothing replaces it in this release: with `impex.authorization` on, lists, stats and search cover the caller's own runs; with it off, nothing is scoped. A host that needs operators can serve the API with authorization off on an operator-only route stack, or wait for a follow-up that adds a policy ability for it.
+- **Operator mode has no API equivalent yet (see D-006).** `impex.atrium.show_all` let dashboard operators see and handle every run. Nothing replaces it in this release: with `impex.authorization` on, lists, stats and search cover the caller's own runs; with it off, nothing is scoped. A host that needs operators can serve the API with authorization off on an operator-only route stack, or wait for a follow-up that adds a policy ability for it.
 - **`@impexCan` and `RefactorCircus\Impex\Atrium\ScreenAccess` were removed.** Ask the Gate about Impex's models directly (`Gate::allows('cancel', $run)`), which reaches the policies in `impex.policies`.
 - **Atrium and PennantPlus are no longer suggested.** `refactor-circus/atrium` is gone from `suggest` and `conflict`, `refactor-circus/pennantplus` from `suggest`. `extra.atrium` now declares only the built front-end module and its integration manifest (no plugin class). `refactor-circus/keystone` is still Impex's only suite dependency.
 
