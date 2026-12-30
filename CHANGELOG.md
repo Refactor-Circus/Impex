@@ -1,6 +1,15 @@
 # Release Notes
 
-## [Unreleased](https://github.com/Refactor-Circus/Impex/compare/v4.0.0...HEAD)
+## [Unreleased](https://github.com/Refactor-Circus/Impex/compare/v4.0.1...HEAD)
+
+## [v4.0.1](https://github.com/Refactor-Circus/Impex/compare/v4.0.0...v4.0.1) - 2026-12-30
+
+Released as v4.0.1, a patch release with no change for consumers.
+
+### Changed
+
+- Development tooling: the agent workflow plugin and its shared standards package are no longer dev dependencies (`require-dev`, the Composer repositories and plugins, CI, `.gitignore` and the agent hooks), and `AGENTS.md` points only at the package's own standards in `docs/agent/`.
+- The old agent spec records under `docs/agent/specs/` are removed; git history keeps them.
 
 ## [v4.0.0](https://github.com/Refactor-Circus/Impex/compare/v3.0.2...v4.0.0) - 2026-12-21
 
@@ -129,11 +138,12 @@ Every channel now carries JSON only, whatever its transport, mail included: a ma
 {
 public function build(array $payload, ChannelConfig $channel): Mailable
 {
-  return new LowStockMail($payload['sku']);
+return new LowStockMail($payload['sku']);
 }
 }
 
 'ops-mail' => ['direction' => 'outbound', 'transport' => 'mail', 'options' => ['to' => 'ops@example.com', 'handler' => LowStockMailHandler::class]],
+
 
    ```
 A subscription delivered by mail needs no handler: `DefaultMailHandler` sends its digest.
