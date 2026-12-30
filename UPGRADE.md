@@ -2,7 +2,14 @@
 
 ## Unreleased: queued sends
 
-Every outbound send is now queued, as inbound work already was. Run `php artisan migrate`, make sure a queue worker and the scheduled `impex:tick` are running, and check the following.
+Every outbound send is now queued, as inbound work already was. Copy the new migration into your application by its own name and run it. Do not publish `impex-migrations` again: that re-dates the migrations you have already run.
+
+```bash
+cp vendor/refactor-circus/impex/database/migrations/2026_12_30_000001_add_impex_queued_send_columns.php database/migrations/
+php artisan migrate
+```
+
+Make sure a queue worker and the scheduled `impex:tick` are running, and check the following.
 
 1. **`Impex::send()` no longer waits.** Its `Receipt` holds `messageId` and `runId` and means accepted. `successful`, `failed()`, `statusCode`, `durationMs`, `error` and `response` are gone. Remove code that threw on a failed receipt to have a step retried: the channel retries now (`retry`, default 5 tries over about 80 minutes). Where the work after a send depends on it having arrived, give the channel a `flow` that calls `$this->deliver()->run()` and put that work after it. Elsewhere read the message: `sent_at`, `status_code`, `error`, `failed()`.
 2. **Sends inside a transaction** go out when it commits, and not at all when it rolls back. So does the first drive of `Impex::run()`.
