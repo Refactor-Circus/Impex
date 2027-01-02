@@ -43,7 +43,7 @@ it('requires keen 4 and keystone 4 and no other suite package', function (): voi
     );
 
     expect($suite)->toBe([
-        'refactor-circus/keen' => '^4.0',
+        'refactor-circus/keen' => '^4.1',
         'refactor-circus/keystone' => '^4.1',
     ]);
 });

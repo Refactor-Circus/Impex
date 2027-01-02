@@ -9,7 +9,7 @@ use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
 use RefactorCircus\Keystone\Packages\PackageRegistry;
 
 it('defines a flag for each of its features', function (): void {
-    expect(Feature::defined())->toContain('impex.api', 'impex.channels', 'impex.subscribers', 'impex.mcp', 'impex.replay');
+    expect(Feature::defined())->toContain('impex.api', 'impex.mcp', 'impex.history.api', 'impex.history.mcp', 'impex.cortex', 'impex.channels', 'impex.subscribers', 'impex.replay');
 });
 
 it('closes the channels and the subscriber api each with its own flag', function (string $flag, string $method, string $uri): void {
