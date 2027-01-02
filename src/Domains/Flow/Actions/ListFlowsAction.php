@@ -6,7 +6,9 @@ namespace RefactorCircus\Impex\Domains\Flow\Actions;
 
 use RefactorCircus\Impex\Domains\Flow\Events\FlowsListedActionEvent;
 use RefactorCircus\Impex\Domains\Flow\Events\FlowsListingActionEvent;
+use RefactorCircus\Impex\Domains\Flow\Events\FlowsListingFailedActionEvent;
 use RefactorCircus\Impex\Domains\Flow\Services\FlowRegistry;
+use Throwable;
 
 final class ListFlowsAction
 {
@@ -19,7 +21,13 @@ final class ListFlowsAction
     {
         FlowsListingActionEvent::dispatch();
 
-        $result = $this->perform();
+        try {
+            $result = $this->perform();
+        } catch (Throwable $exception) {
+            FlowsListingFailedActionEvent::dispatch($exception);
+
+            throw $exception;
+        }
 
         FlowsListedActionEvent::dispatch($result);
 

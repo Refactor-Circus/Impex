@@ -8,11 +8,13 @@ use Illuminate\Support\Facades\DB;
 use RefactorCircus\Impex\Domains\Channel\Data\UpdateChannelData;
 use RefactorCircus\Impex\Domains\Channel\Events\ChannelUpdatedActionEvent;
 use RefactorCircus\Impex\Domains\Channel\Events\ChannelUpdatingActionEvent;
+use RefactorCircus\Impex\Domains\Channel\Events\ChannelUpdatingFailedActionEvent;
 use RefactorCircus\Impex\Domains\Channel\Exceptions\ChannelUnavailableException;
 use RefactorCircus\Impex\Domains\Channel\Models\ChannelModel;
 use RefactorCircus\Impex\Domains\Channel\Services\ChannelRegistry;
 use RefactorCircus\Impex\Domains\Channel\Services\TransportManager;
 use RefactorCircus\Impex\Domains\Channel\Support\EndpointGuard;
+use Throwable;
 
 final class UpdateChannelAction
 {
@@ -26,7 +28,13 @@ final class UpdateChannelAction
     {
         ChannelUpdatingActionEvent::dispatch($channel, $data);
 
-        $result = $this->perform($channel, $data);
+        try {
+            $result = $this->perform($channel, $data);
+        } catch (Throwable $exception) {
+            ChannelUpdatingFailedActionEvent::dispatch($exception, $channel, $data);
+
+            throw $exception;
+        }
 
         ChannelUpdatedActionEvent::dispatch($result);
 

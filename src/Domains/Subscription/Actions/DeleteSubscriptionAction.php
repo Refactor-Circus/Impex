@@ -8,9 +8,11 @@ use Illuminate\Database\ConnectionInterface;
 use RefactorCircus\Impex\Domains\Channel\Models\ChannelModel;
 use RefactorCircus\Impex\Domains\Subscription\Events\SubscriptionDeletedActionEvent;
 use RefactorCircus\Impex\Domains\Subscription\Events\SubscriptionDeletingActionEvent;
+use RefactorCircus\Impex\Domains\Subscription\Events\SubscriptionDeletingFailedActionEvent;
 use RefactorCircus\Impex\Domains\Subscription\Models\SubscriberModel;
 use RefactorCircus\Impex\Domains\Subscription\Models\SubscriptionModel;
 use RefactorCircus\Impex\Support\Tables;
+use Throwable;
 
 final class DeleteSubscriptionAction
 {
@@ -24,19 +26,25 @@ final class DeleteSubscriptionAction
     {
         SubscriptionDeletingActionEvent::dispatch($subscription);
 
-        $id = $subscription->id;
+        try {
+            $id = $subscription->id;
 
-        $this->db->transaction(function () use ($subscription): void {
-            $this->db->table(Tables::name('subscription_events'))->where('subscription_id', $subscription->id)->delete();
-            $this->db->table(Tables::name('subscription_holdings'))->where('subscription_id', $subscription->id)->delete();
+            $this->db->transaction(function () use ($subscription): void {
+                $this->db->table(Tables::name('subscription_events'))->where('subscription_id', $subscription->id)->delete();
+                $this->db->table(Tables::name('subscription_holdings'))->where('subscription_id', $subscription->id)->delete();
 
-            $channel = $subscription->channel;
-            $subscription->delete();
+                $channel = $subscription->channel;
+                $subscription->delete();
 
-            if ($channel instanceof ChannelModel && $channel->owner_type === (new SubscriberModel)->getMorphClass()) {
-                $channel->delete();
-            }
-        });
+                if ($channel instanceof ChannelModel && $channel->owner_type === (new SubscriberModel)->getMorphClass()) {
+                    $channel->delete();
+                }
+            });
+        } catch (Throwable $exception) {
+            SubscriptionDeletingFailedActionEvent::dispatch($exception, $subscription);
+
+            throw $exception;
+        }
 
         SubscriptionDeletedActionEvent::dispatch($id);
     }

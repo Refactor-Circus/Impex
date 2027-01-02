@@ -6,9 +6,11 @@ namespace RefactorCircus\Impex\Domains\Message\Actions;
 
 use RefactorCircus\Impex\Domains\Message\Data\MessageBody;
 use RefactorCircus\Impex\Domains\Message\Events\MessageBodyShowingActionEvent;
+use RefactorCircus\Impex\Domains\Message\Events\MessageBodyShowingFailedActionEvent;
 use RefactorCircus\Impex\Domains\Message\Events\MessageBodyShownActionEvent;
 use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
 use RefactorCircus\Impex\Domains\Message\Services\MessageBodies;
+use Throwable;
 
 final class ShowMessageBodyAction
 {
@@ -18,7 +20,13 @@ final class ShowMessageBodyAction
     {
         MessageBodyShowingActionEvent::dispatch($message);
 
-        $result = $this->perform($message);
+        try {
+            $result = $this->perform($message);
+        } catch (Throwable $exception) {
+            MessageBodyShowingFailedActionEvent::dispatch($exception, $message);
+
+            throw $exception;
+        }
 
         MessageBodyShownActionEvent::dispatch($message, $result);
 

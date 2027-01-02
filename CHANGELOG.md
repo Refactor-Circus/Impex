@@ -4,8 +4,11 @@
 
 ### Added
 
+- Keen's audit of Impex is behind the `impex.keen` feature, on by default: with Pennant the flag decides, without it `impex.audit.enabled` (`IMPEX_AUDIT_ENABLED`) does, as before.
 - Every feature can be turned on and off with a [Laravel Pennant](https://laravel.com/docs/pennant) flag, `impex.{feature}`, starting at its config switch. Without Pennant the config switches decide, as before. See "Features" in the README.
 - `FlowRegistry::register()` and `registerMany()`, and `StreamRegistry::register()`, take a `when:` closure. A flow or stream is in the catalogue only while it answers true, asked on every read, so a package can put its own behind a feature that changes at runtime. Runs already started finish either way.
+- Every action fires a failed event, `...FailedActionEvent`, when it throws. The exception still reaches the caller.
+- With Spotlight installed, the events in `impex.spotlight.events` are tracked for signed-in users, behind the `impex.spotlight` feature (`IMPEX_SPOTLIGHT_ENABLED`, on by default).
 
 ### Changed
 

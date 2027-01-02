@@ -21,6 +21,7 @@ use RefactorCircus\Impex\Domains\Subscription\Events\SubscriberCreatedEvent;
 use RefactorCircus\Impex\Domains\Subscription\Models\SubscriberModel;
 use RefactorCircus\Impex\Tests\Fixtures\Calls;
 use RefactorCircus\Impex\Tests\Fixtures\LinearFlow;
+use RefactorCircus\Keystone\Contracts\ActionFailedEvent;
 use RefactorCircus\Keystone\Contracts\ActionFinishedEvent;
 use RefactorCircus\Keystone\Contracts\ActionStartingEvent;
 use RefactorCircus\Keystone\Contracts\ModelLifecycleEvent;
@@ -90,7 +91,7 @@ it('lets a creating listener stop a run being recorded', function (): void {
         ->and(RunModel::query()->count())->toBe(0);
 });
 
-it('gives every action exactly one start and one finish event', function (): void {
+it('gives every action exactly one start, one finish and one failed event', function (): void {
     $actions = glob(dirname(__DIR__, 2).'/src/Domains/*/Actions/*Action.php') ?: [];
     $unpaired = [];
 
@@ -101,13 +102,17 @@ it('gives every action exactly one start and one finish event', function (): voi
 
         $kinds = array_map(
             // Each action's events live in its domain's Events namespace.
-            fn (string $event): string => is_subclass_of('RefactorCircus\\Impex\\Domains\\'.basename(dirname($path, 2)).'\\Events\\'.$event, ActionStartingEvent::class) ? 'start' : 'finish',
+            fn (string $event): string => match (true) {
+                is_subclass_of('RefactorCircus\\Impex\\Domains\\'.basename(dirname($path, 2)).'\\Events\\'.$event, ActionStartingEvent::class) => 'start',
+                is_subclass_of('RefactorCircus\\Impex\\Domains\\'.basename(dirname($path, 2)).'\\Events\\'.$event, ActionFailedEvent::class) => 'failed',
+                default => 'finish',
+            },
             $matches[1],
         );
 
         sort($kinds);
 
-        if ($kinds !== ['finish', 'start']) {
+        if ($kinds !== ['failed', 'finish', 'start']) {
             $unpaired[] = basename($path, '.php');
         }
     }

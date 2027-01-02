@@ -38,7 +38,9 @@ class ImpexServiceProvider extends PackageServiceProvider
             ->feature('cortex', config: 'cortex.enabled', default: true, everyone: true)
             ->feature('channels', config: 'routes.enabled', default: true, everyone: true)
             ->feature('subscribers', config: 'routes.enabled', default: true, everyone: true)
-            ->feature('replay', config: 'messages.replay.enabled', default: true);
+            ->feature('replay', config: 'messages.replay.enabled', default: true)
+            ->feature('keen', config: 'audit.enabled', default: true, everyone: true)
+            ->feature('spotlight', config: 'spotlight.enabled', default: true);
     }
 
     /**

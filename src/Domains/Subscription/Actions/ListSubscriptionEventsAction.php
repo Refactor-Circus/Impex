@@ -8,8 +8,10 @@ use Illuminate\Contracts\Config\Repository as Config;
 use RefactorCircus\Impex\Domains\Subscription\Data\ListSubscriptionEventsData;
 use RefactorCircus\Impex\Domains\Subscription\Events\SubscriptionEventsListedActionEvent;
 use RefactorCircus\Impex\Domains\Subscription\Events\SubscriptionEventsListingActionEvent;
+use RefactorCircus\Impex\Domains\Subscription\Events\SubscriptionEventsListingFailedActionEvent;
 use RefactorCircus\Impex\Domains\Subscription\Models\SubscriptionModel;
 use RefactorCircus\Impex\Domains\Subscription\Services\EventReader;
+use Throwable;
 
 final class ListSubscriptionEventsAction
 {
@@ -37,14 +39,20 @@ final class ListSubscriptionEventsAction
 
         SubscriptionEventsListingActionEvent::dispatch($subscription, $after);
 
-        $raw = $this->reader->read($subscription, $after, $limit);
-        $last = $raw === [] ? $after : $raw[count($raw) - 1]->id;
+        try {
+            $raw = $this->reader->read($subscription, $after, $limit);
+            $last = $raw === [] ? $after : $raw[count($raw) - 1]->id;
 
-        $page = [
-            'events' => $this->reader->format($subscription, $this->reader->collapse($subscription, $raw)),
-            'cursor' => (string) $last,
-            'has_more' => count($raw) === $limit,
-        ];
+            $page = [
+                'events' => $this->reader->format($subscription, $this->reader->collapse($subscription, $raw)),
+                'cursor' => (string) $last,
+                'has_more' => count($raw) === $limit,
+            ];
+        } catch (Throwable $exception) {
+            SubscriptionEventsListingFailedActionEvent::dispatch($exception, $subscription, $after);
+
+            throw $exception;
+        }
 
         SubscriptionEventsListedActionEvent::dispatch($subscription, $page);
 

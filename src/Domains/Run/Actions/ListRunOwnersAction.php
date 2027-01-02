@@ -7,8 +7,10 @@ namespace RefactorCircus\Impex\Domains\Run\Actions;
 use Illuminate\Database\Eloquent\Collection;
 use RefactorCircus\Impex\Domains\Run\Events\RunOwnersListedActionEvent;
 use RefactorCircus\Impex\Domains\Run\Events\RunOwnersListingActionEvent;
+use RefactorCircus\Impex\Domains\Run\Events\RunOwnersListingFailedActionEvent;
 use RefactorCircus\Impex\Domains\Run\Models\RunModel;
 use RefactorCircus\Impex\Domains\Run\Models\RunOwnerModel;
+use Throwable;
 
 final class ListRunOwnersAction
 {
@@ -19,7 +21,13 @@ final class ListRunOwnersAction
     {
         RunOwnersListingActionEvent::dispatch($run);
 
-        $result = $this->perform($run);
+        try {
+            $result = $this->perform($run);
+        } catch (Throwable $exception) {
+            RunOwnersListingFailedActionEvent::dispatch($exception, $run);
+
+            throw $exception;
+        }
 
         RunOwnersListedActionEvent::dispatch($run, $result);
 

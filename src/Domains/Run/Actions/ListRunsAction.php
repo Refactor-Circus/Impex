@@ -10,7 +10,9 @@ use Illuminate\Database\Eloquent\Model;
 use RefactorCircus\Impex\Domains\Run\Data\ListRunsData;
 use RefactorCircus\Impex\Domains\Run\Events\RunsListedActionEvent;
 use RefactorCircus\Impex\Domains\Run\Events\RunsListingActionEvent;
+use RefactorCircus\Impex\Domains\Run\Events\RunsListingFailedActionEvent;
 use RefactorCircus\Impex\Domains\Run\Models\RunModel;
+use Throwable;
 
 final class ListRunsAction
 {
@@ -22,7 +24,13 @@ final class ListRunsAction
     {
         RunsListingActionEvent::dispatch($filters, $viewer);
 
-        $result = $this->perform($filters, $viewer);
+        try {
+            $result = $this->perform($filters, $viewer);
+        } catch (Throwable $exception) {
+            RunsListingFailedActionEvent::dispatch($exception, $filters, $viewer);
+
+            throw $exception;
+        }
 
         RunsListedActionEvent::dispatch($result, $viewer);
 

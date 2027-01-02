@@ -8,7 +8,9 @@ use Illuminate\Support\Facades\DB;
 use RefactorCircus\Impex\Domains\Subscription\Data\UpdateSubscriberData;
 use RefactorCircus\Impex\Domains\Subscription\Events\SubscriberUpdatedActionEvent;
 use RefactorCircus\Impex\Domains\Subscription\Events\SubscriberUpdatingActionEvent;
+use RefactorCircus\Impex\Domains\Subscription\Events\SubscriberUpdatingFailedActionEvent;
 use RefactorCircus\Impex\Domains\Subscription\Models\SubscriberModel;
+use Throwable;
 
 final class UpdateSubscriberAction
 {
@@ -16,7 +18,13 @@ final class UpdateSubscriberAction
     {
         SubscriberUpdatingActionEvent::dispatch($subscriber, $data);
 
-        DB::transaction(fn (): bool => $subscriber->fill($data->toArray())->save());
+        try {
+            DB::transaction(fn (): bool => $subscriber->fill($data->toArray())->save());
+        } catch (Throwable $exception) {
+            SubscriberUpdatingFailedActionEvent::dispatch($exception, $subscriber, $data);
+
+            throw $exception;
+        }
 
         SubscriberUpdatedActionEvent::dispatch($subscriber);
 

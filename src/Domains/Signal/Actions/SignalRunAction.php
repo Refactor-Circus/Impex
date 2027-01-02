@@ -8,8 +8,10 @@ use RefactorCircus\Impex\Domains\Run\Models\RunModel;
 use RefactorCircus\Impex\Domains\Signal\Data\SignalRunData;
 use RefactorCircus\Impex\Domains\Signal\Events\RunSignalledActionEvent;
 use RefactorCircus\Impex\Domains\Signal\Events\RunSignallingActionEvent;
+use RefactorCircus\Impex\Domains\Signal\Events\RunSignallingFailedActionEvent;
 use RefactorCircus\Impex\Domains\Signal\Models\SignalModel;
 use RefactorCircus\Impex\Impex;
+use Throwable;
 
 final class SignalRunAction
 {
@@ -25,7 +27,13 @@ final class SignalRunAction
     {
         RunSignallingActionEvent::dispatch($run, $data);
 
-        $result = $this->perform($run, $data);
+        try {
+            $result = $this->perform($run, $data);
+        } catch (Throwable $exception) {
+            RunSignallingFailedActionEvent::dispatch($exception, $run, $data);
+
+            throw $exception;
+        }
 
         RunSignalledActionEvent::dispatch($run, $result);
 

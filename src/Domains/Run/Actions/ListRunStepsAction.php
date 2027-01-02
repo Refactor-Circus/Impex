@@ -9,8 +9,10 @@ use Illuminate\Database\Eloquent\Collection;
 use RefactorCircus\Impex\Domains\Run\Data\ListRunStepsData;
 use RefactorCircus\Impex\Domains\Run\Events\RunStepsListedActionEvent;
 use RefactorCircus\Impex\Domains\Run\Events\RunStepsListingActionEvent;
+use RefactorCircus\Impex\Domains\Run\Events\RunStepsListingFailedActionEvent;
 use RefactorCircus\Impex\Domains\Run\Models\RunModel;
 use RefactorCircus\Impex\Domains\Run\Models\RunStepModel;
+use Throwable;
 
 final class ListRunStepsAction
 {
@@ -21,7 +23,13 @@ final class ListRunStepsAction
     {
         RunStepsListingActionEvent::dispatch($run, $filters);
 
-        $result = $this->perform($run, $filters);
+        try {
+            $result = $this->perform($run, $filters);
+        } catch (Throwable $exception) {
+            RunStepsListingFailedActionEvent::dispatch($exception, $run, $filters);
+
+            throw $exception;
+        }
 
         RunStepsListedActionEvent::dispatch($run, $result);
 

@@ -8,8 +8,10 @@ use Illuminate\Contracts\Pagination\CursorPaginator;
 use RefactorCircus\Impex\Domains\Subscription\Data\ListDeliveriesData;
 use RefactorCircus\Impex\Domains\Subscription\Events\DeliveriesListedActionEvent;
 use RefactorCircus\Impex\Domains\Subscription\Events\DeliveriesListingActionEvent;
+use RefactorCircus\Impex\Domains\Subscription\Events\DeliveriesListingFailedActionEvent;
 use RefactorCircus\Impex\Domains\Subscription\Models\DeliveryModel;
 use RefactorCircus\Impex\Domains\Subscription\Models\SubscriptionModel;
+use Throwable;
 
 final class ListDeliveriesAction
 {
@@ -20,16 +22,22 @@ final class ListDeliveriesAction
     {
         DeliveriesListingActionEvent::dispatch($subscription);
 
-        $query = DeliveryModel::query()
-            ->where('subscription_id', $subscription->id)
-            ->orderByDesc('attempted_at')
-            ->orderByDesc('id');
+        try {
+            $query = DeliveryModel::query()
+                ->where('subscription_id', $subscription->id)
+                ->orderByDesc('attempted_at')
+                ->orderByDesc('id');
 
-        if ($filters->status !== null) {
-            $query->where('status', $filters->status);
+            if ($filters->status !== null) {
+                $query->where('status', $filters->status);
+            }
+
+            $result = $query->cursorPaginate(perPage: $filters->perPage, cursor: $filters->cursor);
+        } catch (Throwable $exception) {
+            DeliveriesListingFailedActionEvent::dispatch($exception, $subscription);
+
+            throw $exception;
         }
-
-        $result = $query->cursorPaginate(perPage: $filters->perPage, cursor: $filters->cursor);
 
         DeliveriesListedActionEvent::dispatch($result);
 

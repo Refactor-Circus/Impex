@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace RefactorCircus\Impex\Domains\Message\Actions;
 
 use RefactorCircus\Impex\Domains\Message\Events\MessageShowingActionEvent;
+use RefactorCircus\Impex\Domains\Message\Events\MessageShowingFailedActionEvent;
 use RefactorCircus\Impex\Domains\Message\Events\MessageShownActionEvent;
 use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
+use Throwable;
 
 final class ShowMessageAction
 {
@@ -14,7 +16,13 @@ final class ShowMessageAction
     {
         MessageShowingActionEvent::dispatch($message);
 
-        $result = $this->perform($message);
+        try {
+            $result = $this->perform($message);
+        } catch (Throwable $exception) {
+            MessageShowingFailedActionEvent::dispatch($exception, $message);
+
+            throw $exception;
+        }
 
         MessageShownActionEvent::dispatch($result);
 

@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace RefactorCircus\Impex\Domains\Subscription\Actions;
 
 use RefactorCircus\Impex\Domains\Subscription\Events\SubscriptionShowingActionEvent;
+use RefactorCircus\Impex\Domains\Subscription\Events\SubscriptionShowingFailedActionEvent;
 use RefactorCircus\Impex\Domains\Subscription\Events\SubscriptionShownActionEvent;
 use RefactorCircus\Impex\Domains\Subscription\Models\SubscriptionModel;
+use Throwable;
 
 final class ShowSubscriptionAction
 {
@@ -14,7 +16,13 @@ final class ShowSubscriptionAction
     {
         SubscriptionShowingActionEvent::dispatch($subscription);
 
-        $subscription->loadMissing(['channel', 'subscriber']);
+        try {
+            $subscription->loadMissing(['channel', 'subscriber']);
+        } catch (Throwable $exception) {
+            SubscriptionShowingFailedActionEvent::dispatch($exception, $subscription);
+
+            throw $exception;
+        }
 
         SubscriptionShownActionEvent::dispatch($subscription);
 
