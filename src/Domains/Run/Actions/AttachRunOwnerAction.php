@@ -8,8 +8,10 @@ use Illuminate\Support\Facades\DB;
 use RefactorCircus\Impex\Domains\Run\Data\AttachRunOwnerData;
 use RefactorCircus\Impex\Domains\Run\Events\RunOwnerAttachedActionEvent;
 use RefactorCircus\Impex\Domains\Run\Events\RunOwnerAttachingActionEvent;
+use RefactorCircus\Impex\Domains\Run\Events\RunOwnerAttachingFailedActionEvent;
 use RefactorCircus\Impex\Domains\Run\Models\RunModel;
 use RefactorCircus\Impex\Domains\Run\Models\RunOwnerModel;
+use Throwable;
 
 final class AttachRunOwnerAction
 {
@@ -17,7 +19,13 @@ final class AttachRunOwnerAction
     {
         RunOwnerAttachingActionEvent::dispatch($run, $data);
 
-        $result = $this->perform($run, $data);
+        try {
+            $result = $this->perform($run, $data);
+        } catch (Throwable $exception) {
+            RunOwnerAttachingFailedActionEvent::dispatch($exception, $run, $data);
+
+            throw $exception;
+        }
 
         RunOwnerAttachedActionEvent::dispatch($run, $result);
 

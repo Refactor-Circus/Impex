@@ -9,7 +9,9 @@ use RefactorCircus\Impex\Domains\Channel\Data\ChannelConfig;
 use RefactorCircus\Impex\Domains\Channel\Data\ListChannelsData;
 use RefactorCircus\Impex\Domains\Channel\Events\ChannelsListedActionEvent;
 use RefactorCircus\Impex\Domains\Channel\Events\ChannelsListingActionEvent;
+use RefactorCircus\Impex\Domains\Channel\Events\ChannelsListingFailedActionEvent;
 use RefactorCircus\Impex\Domains\Channel\Services\ChannelRegistry;
+use Throwable;
 
 final class ListChannelsAction
 {
@@ -25,7 +27,13 @@ final class ListChannelsAction
     {
         ChannelsListingActionEvent::dispatch();
 
-        $result = $this->perform($filters, $viewer);
+        try {
+            $result = $this->perform($filters, $viewer);
+        } catch (Throwable $exception) {
+            ChannelsListingFailedActionEvent::dispatch($exception);
+
+            throw $exception;
+        }
 
         ChannelsListedActionEvent::dispatch($result);
 

@@ -9,13 +9,21 @@ use RefactorCircus\Impex\Domains\Batch\Models\BatchItemModel;
 use RefactorCircus\Impex\Domains\Batch\Models\BatchModel;
 use RefactorCircus\Impex\Domains\Batch\Policies\BatchItemPolicy;
 use RefactorCircus\Impex\Domains\Batch\Policies\BatchPolicy;
+use RefactorCircus\Impex\Domains\Channel\Events\ChannelCreatedActionEvent;
+use RefactorCircus\Impex\Domains\Channel\Events\ChannelDeletedActionEvent;
+use RefactorCircus\Impex\Domains\Channel\Events\ChannelSecretRotatedActionEvent;
+use RefactorCircus\Impex\Domains\Channel\Events\ChannelUpdatedActionEvent;
 use RefactorCircus\Impex\Domains\Channel\Models\ChannelModel;
 use RefactorCircus\Impex\Domains\Channel\Policies\ChannelPolicy;
 use RefactorCircus\Impex\Domains\Channel\Support\StandardWebhooksSigner;
+use RefactorCircus\Impex\Domains\Flow\Events\FlowRanActionEvent;
 use RefactorCircus\Impex\Domains\Flow\Models\FlowOverrideModel;
 use RefactorCircus\Impex\Domains\Flow\Policies\FlowOverridePolicy;
+use RefactorCircus\Impex\Domains\Message\Events\MessageReplayedActionEvent;
 use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
 use RefactorCircus\Impex\Domains\Message\Policies\MessagePolicy;
+use RefactorCircus\Impex\Domains\Run\Events\RunCancelledActionEvent;
+use RefactorCircus\Impex\Domains\Run\Events\RunRetriedActionEvent;
 use RefactorCircus\Impex\Domains\Run\Models\RunModel;
 use RefactorCircus\Impex\Domains\Run\Models\RunOwnerModel;
 use RefactorCircus\Impex\Domains\Run\Models\RunStepModel;
@@ -26,6 +34,13 @@ use RefactorCircus\Impex\Domains\Signal\Models\SignalModel;
 use RefactorCircus\Impex\Domains\Signal\Models\TimerModel;
 use RefactorCircus\Impex\Domains\Signal\Policies\SignalPolicy;
 use RefactorCircus\Impex\Domains\Signal\Policies\TimerPolicy;
+use RefactorCircus\Impex\Domains\Subscription\Events\SubscriberCreatedActionEvent;
+use RefactorCircus\Impex\Domains\Subscription\Events\SubscriberDeletedActionEvent;
+use RefactorCircus\Impex\Domains\Subscription\Events\SubscriberUpdatedActionEvent;
+use RefactorCircus\Impex\Domains\Subscription\Events\SubscriptionCreatedActionEvent;
+use RefactorCircus\Impex\Domains\Subscription\Events\SubscriptionDeletedActionEvent;
+use RefactorCircus\Impex\Domains\Subscription\Events\SubscriptionPingedActionEvent;
+use RefactorCircus\Impex\Domains\Subscription\Events\SubscriptionUpdatedActionEvent;
 use RefactorCircus\Impex\Domains\Subscription\Models\DeliveryModel;
 use RefactorCircus\Impex\Domains\Subscription\Models\SubscriberModel;
 use RefactorCircus\Impex\Domains\Subscription\Models\SubscriptionModel;
@@ -664,6 +679,47 @@ return [
         'history' => [
             'routes' => filter_var(env('IMPEX_KEEN_HISTORY_ROUTES', true), FILTER_VALIDATE_BOOLEAN),
             'mcp' => filter_var(env('IMPEX_KEEN_HISTORY_MCP', true), FILTER_VALIDATE_BOOLEAN),
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Spotlight
+    |--------------------------------------------------------------------------
+    |
+    | refactor-circus/spotlight, the suite's analytics, tracks these events
+    | for signed-in users when it is installed. Without it, nothing reads
+    | this section.
+    |
+    | enabled: On by default (IMPEX_SPOTLIGHT_ENABLED). With Laravel Pennant
+    |          this is only the starting value of `impex.spotlight`.
+    | events:  The events to track, by class, and the name of each in your
+    |          analytics. Each stores the keys of its models and its enums,
+    |          numbers and booleans, never text. Remove a line to stop
+    |          tracking it, or add any other event of Impex's, such as a
+    |          failed one (`...FailedActionEvent`). `spotlight.events` in
+    |          Spotlight's own config wins over this list.
+    |
+    */
+
+    'spotlight' => [
+        'enabled' => filter_var(env('IMPEX_SPOTLIGHT_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+        'events' => [
+            FlowRanActionEvent::class => 'Flow Ran',
+            RunCancelledActionEvent::class => 'Run Cancelled',
+            RunRetriedActionEvent::class => 'Run Retried',
+            MessageReplayedActionEvent::class => 'Message Replayed',
+            ChannelCreatedActionEvent::class => 'Impex Channel Created',
+            ChannelUpdatedActionEvent::class => 'Impex Channel Updated',
+            ChannelDeletedActionEvent::class => 'Impex Channel Deleted',
+            ChannelSecretRotatedActionEvent::class => 'Channel Secret Rotated',
+            SubscriberCreatedActionEvent::class => 'Subscriber Created',
+            SubscriberUpdatedActionEvent::class => 'Subscriber Updated',
+            SubscriberDeletedActionEvent::class => 'Subscriber Deleted',
+            SubscriptionCreatedActionEvent::class => 'Subscription Created',
+            SubscriptionUpdatedActionEvent::class => 'Subscription Updated',
+            SubscriptionDeletedActionEvent::class => 'Subscription Deleted',
+            SubscriptionPingedActionEvent::class => 'Subscription Pinged',
         ],
     ],
 

@@ -16,12 +16,14 @@ use RefactorCircus\Impex\Domains\Message\Data\ReplayMessageData;
 use RefactorCircus\Impex\Domains\Message\Enums\Direction;
 use RefactorCircus\Impex\Domains\Message\Events\MessageReplayedActionEvent;
 use RefactorCircus\Impex\Domains\Message\Events\MessageReplayingActionEvent;
+use RefactorCircus\Impex\Domains\Message\Events\MessageReplayingFailedActionEvent;
 use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
 use RefactorCircus\Impex\Domains\Message\Services\InboundProcessor;
 use RefactorCircus\Impex\Domains\Message\Services\MessageBodies;
 use RefactorCircus\Impex\Domains\Message\Services\MessageRecorder;
 use RefactorCircus\Impex\Domains\Message\Support\BodyDiff;
 use RefactorCircus\Keystone\Packages\PackageRegistry;
+use Throwable;
 
 /**
  * Replays a ledger message, unchanged or with an edited body, through the
@@ -57,7 +59,13 @@ final class ReplayMessageAction
     {
         MessageReplayingActionEvent::dispatch($message, $data, $actor);
 
-        [$replay, $diff] = $this->perform($message, $data, $actor);
+        try {
+            [$replay, $diff] = $this->perform($message, $data, $actor);
+        } catch (Throwable $exception) {
+            MessageReplayingFailedActionEvent::dispatch($exception, $message, $data, $actor);
+
+            throw $exception;
+        }
 
         MessageReplayedActionEvent::dispatch($message, $replay, $diff, $actor);
 

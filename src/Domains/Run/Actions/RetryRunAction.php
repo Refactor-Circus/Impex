@@ -6,8 +6,10 @@ namespace RefactorCircus\Impex\Domains\Run\Actions;
 
 use RefactorCircus\Impex\Domains\Run\Events\RunRetriedActionEvent;
 use RefactorCircus\Impex\Domains\Run\Events\RunRetryingActionEvent;
+use RefactorCircus\Impex\Domains\Run\Events\RunRetryingFailedActionEvent;
 use RefactorCircus\Impex\Domains\Run\Models\RunModel;
 use RefactorCircus\Impex\Impex;
+use Throwable;
 
 final class RetryRunAction
 {
@@ -17,7 +19,13 @@ final class RetryRunAction
     {
         RunRetryingActionEvent::dispatch($run);
 
-        $result = $this->perform($run);
+        try {
+            $result = $this->perform($run);
+        } catch (Throwable $exception) {
+            RunRetryingFailedActionEvent::dispatch($exception, $run);
+
+            throw $exception;
+        }
 
         RunRetriedActionEvent::dispatch($result);
 

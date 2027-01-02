@@ -7,8 +7,10 @@ namespace RefactorCircus\Impex\Domains\Channel\Actions;
 use Illuminate\Support\Facades\DB;
 use RefactorCircus\Impex\Domains\Channel\Events\ChannelDeletedActionEvent;
 use RefactorCircus\Impex\Domains\Channel\Events\ChannelDeletingActionEvent;
+use RefactorCircus\Impex\Domains\Channel\Events\ChannelDeletingFailedActionEvent;
 use RefactorCircus\Impex\Domains\Channel\Models\ChannelModel;
 use RefactorCircus\Impex\Domains\Channel\Services\ChannelRegistry;
+use Throwable;
 
 final class DeleteChannelAction
 {
@@ -21,9 +23,15 @@ final class DeleteChannelAction
     {
         ChannelDeletingActionEvent::dispatch($channel);
 
-        $name = $channel->name;
-        DB::transaction(fn (): ?bool => $channel->delete());
-        $this->channels->flush();
+        try {
+            $name = $channel->name;
+            DB::transaction(fn (): ?bool => $channel->delete());
+            $this->channels->flush();
+        } catch (Throwable $exception) {
+            ChannelDeletingFailedActionEvent::dispatch($exception, $channel);
+
+            throw $exception;
+        }
 
         ChannelDeletedActionEvent::dispatch($name);
     }

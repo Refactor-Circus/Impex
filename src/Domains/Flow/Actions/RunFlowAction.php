@@ -8,12 +8,14 @@ use Illuminate\Database\Eloquent\Model;
 use RefactorCircus\Impex\Domains\Flow\Data\RunFlowData;
 use RefactorCircus\Impex\Domains\Flow\Events\FlowRanActionEvent;
 use RefactorCircus\Impex\Domains\Flow\Events\FlowRunningActionEvent;
+use RefactorCircus\Impex\Domains\Flow\Events\FlowRunningFailedActionEvent;
 use RefactorCircus\Impex\Domains\Flow\Exceptions\DisabledFlowException;
 use RefactorCircus\Impex\Domains\Flow\Services\FlowRegistry;
 use RefactorCircus\Impex\Domains\Run\Enums\RunTrigger;
 use RefactorCircus\Impex\Domains\Run\Models\RunModel;
 use RefactorCircus\Impex\Domains\Run\Services\Engine;
 use RefactorCircus\Impex\Impex;
+use Throwable;
 
 final class RunFlowAction
 {
@@ -30,7 +32,13 @@ final class RunFlowAction
     {
         FlowRunningActionEvent::dispatch($slug, $data, $trigger, $owner);
 
-        $result = $this->perform($slug, $data, $trigger, $owner);
+        try {
+            $result = $this->perform($slug, $data, $trigger, $owner);
+        } catch (Throwable $exception) {
+            FlowRunningFailedActionEvent::dispatch($exception, $slug, $data, $trigger, $owner);
+
+            throw $exception;
+        }
 
         FlowRanActionEvent::dispatch($result);
 

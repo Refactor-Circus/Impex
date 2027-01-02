@@ -6,7 +6,9 @@ namespace RefactorCircus\Impex\Domains\Run\Actions;
 
 use RefactorCircus\Impex\Domains\Run\Data\SettingsSummary;
 use RefactorCircus\Impex\Domains\Run\Events\SettingsSummaryShowingActionEvent;
+use RefactorCircus\Impex\Domains\Run\Events\SettingsSummaryShowingFailedActionEvent;
 use RefactorCircus\Impex\Domains\Run\Events\SettingsSummaryShownActionEvent;
+use Throwable;
 
 /**
  * The engine's retention, limits and artifact settings, read key by key from
@@ -20,7 +22,13 @@ final class ShowSettingsSummaryAction
     {
         SettingsSummaryShowingActionEvent::dispatch();
 
-        $result = $this->perform();
+        try {
+            $result = $this->perform();
+        } catch (Throwable $exception) {
+            SettingsSummaryShowingFailedActionEvent::dispatch($exception);
+
+            throw $exception;
+        }
 
         SettingsSummaryShownActionEvent::dispatch($result);
 

@@ -15,11 +15,13 @@ use RefactorCircus\Impex\Domains\Subscription\Data\CreateSubscriptionData;
 use RefactorCircus\Impex\Domains\Subscription\Enums\SubscriptionStatus;
 use RefactorCircus\Impex\Domains\Subscription\Events\SubscriptionCreatedActionEvent;
 use RefactorCircus\Impex\Domains\Subscription\Events\SubscriptionCreatingActionEvent;
+use RefactorCircus\Impex\Domains\Subscription\Events\SubscriptionCreatingFailedActionEvent;
 use RefactorCircus\Impex\Domains\Subscription\Models\SubscriberModel;
 use RefactorCircus\Impex\Domains\Subscription\Models\SubscriptionModel;
 use RefactorCircus\Impex\Domains\Subscription\Services\StreamRegistry;
 use RefactorCircus\Impex\Domains\Subscription\Support\SubscriptionSettings;
 use RefactorCircus\Impex\Support\Tables;
+use Throwable;
 
 final class CreateSubscriptionAction
 {
@@ -39,34 +41,40 @@ final class CreateSubscriptionAction
     {
         SubscriptionCreatingActionEvent::dispatch($subscriber, $data);
 
-        $stream = $this->streams->get($data->stream);
-        $settings = $this->settings->resolve($stream, $data->toArray());
-        $endpoint = $data->endpoint;
-        $secret = $endpoint === null ? null : 'whsec_'.base64_encode(random_bytes(32));
+        try {
+            $stream = $this->streams->get($data->stream);
+            $settings = $this->settings->resolve($stream, $data->toArray());
+            $endpoint = $data->endpoint;
+            $secret = $endpoint === null ? null : 'whsec_'.base64_encode(random_bytes(32));
 
-        $subscription = $this->db->transaction(function () use ($subscriber, $stream, $settings, $data, $endpoint, $secret): SubscriptionModel {
-            $subscription = SubscriptionModel::query()->create([
-                'subscriber_id' => $subscriber->id,
-                'stream' => $stream->key(),
-                'status' => SubscriptionStatus::Active,
-                'options' => $data->options,
-                ...$settings,
-            ]);
+            $subscription = $this->db->transaction(function () use ($subscriber, $stream, $settings, $data, $endpoint, $secret): SubscriptionModel {
+                $subscription = SubscriptionModel::query()->create([
+                    'subscriber_id' => $subscriber->id,
+                    'stream' => $stream->key(),
+                    'status' => SubscriptionStatus::Active,
+                    'options' => $data->options,
+                    ...$settings,
+                ]);
 
-            if ($endpoint !== null) {
-                $subscription->channel_id = $this->channel($subscriber, $subscription, $endpoint, (string) $secret)->id;
-                $subscription->save();
-            }
+                if ($endpoint !== null) {
+                    $subscription->channel_id = $this->channel($subscriber, $subscription, $endpoint, (string) $secret)->id;
+                    $subscription->save();
+                }
 
-            foreach (array_chunk(array_values(array_unique($data->subjects)), 1000) as $chunk) {
-                $this->db->table(Tables::name('subscription_subjects'))->insertOrIgnore(array_map(
-                    fn (string $key): array => ['subscription_id' => $subscription->id, 'subject_key' => $key],
-                    $chunk,
-                ));
-            }
+                foreach (array_chunk(array_values(array_unique($data->subjects)), 1000) as $chunk) {
+                    $this->db->table(Tables::name('subscription_subjects'))->insertOrIgnore(array_map(
+                        fn (string $key): array => ['subscription_id' => $subscription->id, 'subject_key' => $key],
+                        $chunk,
+                    ));
+                }
 
-            return $subscription;
-        });
+                return $subscription;
+            });
+        } catch (Throwable $exception) {
+            SubscriptionCreatingFailedActionEvent::dispatch($exception, $subscriber, $data);
+
+            throw $exception;
+        }
 
         SubscriptionCreatedActionEvent::dispatch($subscription);
 

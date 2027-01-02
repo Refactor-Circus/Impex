@@ -12,8 +12,10 @@ use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
 use RefactorCircus\Impex\Domains\Run\Data\RunStats;
 use RefactorCircus\Impex\Domains\Run\Enums\RunStatus;
 use RefactorCircus\Impex\Domains\Run\Events\RunStatsShowingActionEvent;
+use RefactorCircus\Impex\Domains\Run\Events\RunStatsShowingFailedActionEvent;
 use RefactorCircus\Impex\Domains\Run\Events\RunStatsShownActionEvent;
 use RefactorCircus\Impex\Domains\Run\Models\RunModel;
+use Throwable;
 
 /**
  * Runs by status, the active count, the latest failures and the last day's
@@ -39,7 +41,13 @@ final class ShowRunStatsAction
     {
         RunStatsShowingActionEvent::dispatch($viewer, $withMessages);
 
-        $result = $this->perform($viewer, $withMessages);
+        try {
+            $result = $this->perform($viewer, $withMessages);
+        } catch (Throwable $exception) {
+            RunStatsShowingFailedActionEvent::dispatch($exception, $viewer, $withMessages);
+
+            throw $exception;
+        }
 
         RunStatsShownActionEvent::dispatch($result, $viewer);
 

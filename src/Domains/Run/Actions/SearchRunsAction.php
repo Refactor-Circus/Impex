@@ -10,7 +10,9 @@ use Illuminate\Database\Eloquent\Model;
 use RefactorCircus\Impex\Domains\Run\Data\SearchRunsData;
 use RefactorCircus\Impex\Domains\Run\Events\RunsSearchedActionEvent;
 use RefactorCircus\Impex\Domains\Run\Events\RunsSearchingActionEvent;
+use RefactorCircus\Impex\Domains\Run\Events\RunsSearchingFailedActionEvent;
 use RefactorCircus\Impex\Domains\Run\Models\RunModel;
+use Throwable;
 
 /**
  * Runs whose flow contains the query or whose id starts with it, newest
@@ -32,7 +34,13 @@ final class SearchRunsAction
     {
         RunsSearchingActionEvent::dispatch($data, $viewer);
 
-        $result = $this->perform($data, $viewer);
+        try {
+            $result = $this->perform($data, $viewer);
+        } catch (Throwable $exception) {
+            RunsSearchingFailedActionEvent::dispatch($exception, $data, $viewer);
+
+            throw $exception;
+        }
 
         RunsSearchedActionEvent::dispatch($result, $viewer);
 

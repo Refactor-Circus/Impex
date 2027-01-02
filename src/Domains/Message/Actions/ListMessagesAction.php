@@ -10,8 +10,10 @@ use Illuminate\Database\Eloquent\Model;
 use RefactorCircus\Impex\Domains\Message\Data\ListMessagesData;
 use RefactorCircus\Impex\Domains\Message\Events\MessagesListedActionEvent;
 use RefactorCircus\Impex\Domains\Message\Events\MessagesListingActionEvent;
+use RefactorCircus\Impex\Domains\Message\Events\MessagesListingFailedActionEvent;
 use RefactorCircus\Impex\Domains\Message\Models\MessageModel;
 use RefactorCircus\Impex\Domains\Run\Models\RunModel;
+use Throwable;
 
 final class ListMessagesAction
 {
@@ -23,7 +25,13 @@ final class ListMessagesAction
     {
         MessagesListingActionEvent::dispatch($filters, $viewer);
 
-        $result = $this->perform($filters, $viewer);
+        try {
+            $result = $this->perform($filters, $viewer);
+        } catch (Throwable $exception) {
+            MessagesListingFailedActionEvent::dispatch($exception, $filters, $viewer);
+
+            throw $exception;
+        }
 
         MessagesListedActionEvent::dispatch($result, $viewer);
 

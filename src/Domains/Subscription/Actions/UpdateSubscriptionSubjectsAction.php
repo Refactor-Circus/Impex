@@ -9,9 +9,11 @@ use RefactorCircus\Impex\Domains\Subscription\Data\UpdateSubscriptionSubjectsDat
 use RefactorCircus\Impex\Domains\Subscription\Enums\Selection;
 use RefactorCircus\Impex\Domains\Subscription\Events\SubscriptionSubjectsUpdatedActionEvent;
 use RefactorCircus\Impex\Domains\Subscription\Events\SubscriptionSubjectsUpdatingActionEvent;
+use RefactorCircus\Impex\Domains\Subscription\Events\SubscriptionSubjectsUpdatingFailedActionEvent;
 use RefactorCircus\Impex\Domains\Subscription\Models\SubscriptionModel;
 use RefactorCircus\Impex\Domains\Subscription\Services\Holdings;
 use RefactorCircus\Impex\Support\Tables;
+use Throwable;
 
 final class UpdateSubscriptionSubjectsAction
 {
@@ -30,37 +32,43 @@ final class UpdateSubscriptionSubjectsAction
     {
         SubscriptionSubjectsUpdatingActionEvent::dispatch($subscription, $data);
 
-        $add = array_values(array_unique($data->add));
-        $remove = array_values(array_unique($data->remove));
+        try {
+            $add = array_values(array_unique($data->add));
+            $remove = array_values(array_unique($data->remove));
 
-        $counts = $this->db->transaction(function () use ($subscription, $add, $remove): array {
-            $added = 0;
-            $removed = 0;
+            $counts = $this->db->transaction(function () use ($subscription, $add, $remove): array {
+                $added = 0;
+                $removed = 0;
 
-            foreach (array_chunk($add, 1000) as $chunk) {
-                $added += $this->db->table(Tables::name('subscription_subjects'))->insertOrIgnore(array_map(
-                    fn (string $key): array => ['subscription_id' => $subscription->id, 'subject_key' => $key],
-                    $chunk,
-                ));
-            }
+                foreach (array_chunk($add, 1000) as $chunk) {
+                    $added += $this->db->table(Tables::name('subscription_subjects'))->insertOrIgnore(array_map(
+                        fn (string $key): array => ['subscription_id' => $subscription->id, 'subject_key' => $key],
+                        $chunk,
+                    ));
+                }
 
-            foreach (array_chunk($remove, 1000) as $chunk) {
-                $removed += $this->db->table(Tables::name('subscription_subjects'))
-                    ->where('subscription_id', $subscription->id)
-                    ->whereIn('subject_key', $chunk)
-                    ->delete();
-            }
+                foreach (array_chunk($remove, 1000) as $chunk) {
+                    $removed += $this->db->table(Tables::name('subscription_subjects'))
+                        ->where('subscription_id', $subscription->id)
+                        ->whereIn('subject_key', $chunk)
+                        ->delete();
+                }
 
-            if ($add !== [] && $subscription->selection !== Selection::List) {
-                $from = $subscription->selection;
+                if ($add !== [] && $subscription->selection !== Selection::List) {
+                    $from = $subscription->selection;
 
-                $subscription->update(['selection' => Selection::List]);
+                    $subscription->update(['selection' => Selection::List]);
 
-                $this->holdings->selectionChanged($subscription->id, $from, Selection::List);
-            }
+                    $this->holdings->selectionChanged($subscription->id, $from, Selection::List);
+                }
 
-            return ['added' => $added, 'removed' => $removed];
-        });
+                return ['added' => $added, 'removed' => $removed];
+            });
+        } catch (Throwable $exception) {
+            SubscriptionSubjectsUpdatingFailedActionEvent::dispatch($exception, $subscription, $data);
+
+            throw $exception;
+        }
 
         SubscriptionSubjectsUpdatedActionEvent::dispatch($subscription, $counts);
 

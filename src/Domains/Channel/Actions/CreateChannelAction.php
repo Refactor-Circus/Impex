@@ -9,11 +9,13 @@ use Illuminate\Support\Facades\DB;
 use RefactorCircus\Impex\Domains\Channel\Data\CreateChannelData;
 use RefactorCircus\Impex\Domains\Channel\Events\ChannelCreatedActionEvent;
 use RefactorCircus\Impex\Domains\Channel\Events\ChannelCreatingActionEvent;
+use RefactorCircus\Impex\Domains\Channel\Events\ChannelCreatingFailedActionEvent;
 use RefactorCircus\Impex\Domains\Channel\Exceptions\ChannelUnavailableException;
 use RefactorCircus\Impex\Domains\Channel\Models\ChannelModel;
 use RefactorCircus\Impex\Domains\Channel\Services\ChannelRegistry;
 use RefactorCircus\Impex\Domains\Channel\Services\TransportManager;
 use RefactorCircus\Impex\Domains\Channel\Support\EndpointGuard;
+use Throwable;
 
 final class CreateChannelAction
 {
@@ -31,7 +33,13 @@ final class CreateChannelAction
     {
         ChannelCreatingActionEvent::dispatch($data, $owner);
 
-        $result = $this->perform($data, $owner);
+        try {
+            $result = $this->perform($data, $owner);
+        } catch (Throwable $exception) {
+            ChannelCreatingFailedActionEvent::dispatch($exception, $data, $owner);
+
+            throw $exception;
+        }
 
         ChannelCreatedActionEvent::dispatch($result);
 

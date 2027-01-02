@@ -7,8 +7,10 @@ namespace RefactorCircus\Impex\Domains\Run\Actions;
 use Illuminate\Support\Facades\DB;
 use RefactorCircus\Impex\Domains\Run\Events\RunOwnerDetachedActionEvent;
 use RefactorCircus\Impex\Domains\Run\Events\RunOwnerDetachingActionEvent;
+use RefactorCircus\Impex\Domains\Run\Events\RunOwnerDetachingFailedActionEvent;
 use RefactorCircus\Impex\Domains\Run\Models\RunModel;
 use RefactorCircus\Impex\Domains\Run\Models\RunOwnerModel;
+use Throwable;
 
 final class DetachRunOwnerAction
 {
@@ -20,7 +22,13 @@ final class DetachRunOwnerAction
 
         RunOwnerDetachingActionEvent::dispatch($run, $owner);
 
-        $this->perform($run, $owner);
+        try {
+            $this->perform($run, $owner);
+        } catch (Throwable $exception) {
+            RunOwnerDetachingFailedActionEvent::dispatch($exception, $run, $owner);
+
+            throw $exception;
+        }
 
         RunOwnerDetachedActionEvent::dispatch($run, $ownerType, $ownerId, $role);
     }
