@@ -44,7 +44,7 @@ it('requires keen 4 and keystone 4 and no other suite package', function (): voi
 
     expect($suite)->toBe([
         'refactor-circus/keen' => '^4.0',
-        'refactor-circus/keystone' => '^4.0',
+        'refactor-circus/keystone' => '^4.1',
     ]);
 });
 
@@ -58,11 +58,11 @@ it('has no suggest key, since cortex was its only suggestion', function (): void
     expect(impexComposer())->not->toHaveKey('suggest');
 });
 
-it('aliases main as the 4.0 branch', function (): void {
+it('aliases main as the 4.1 branch', function (): void {
     /** @var array{branch-alias?: array{dev-main?: string}} $extra */
     $extra = impexComposerSection('extra');
 
-    expect($extra['branch-alias']['dev-main'] ?? null)->toBe('4.0.x-dev');
+    expect($extra['branch-alias']['dev-main'] ?? null)->toBe('4.1.x-dev');
 });
 
 it('never names atrium as a dependency, suggestion or conflict', function (string $section): void {

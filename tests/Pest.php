@@ -6,6 +6,7 @@ use Laravel\Mcp\Server\Testing\TestResponse;
 use Laravel\Mcp\Server\Tool;
 use RefactorCircus\Impex\Mcp\ImpexServer;
 use RefactorCircus\Impex\Tests\CortexTestCase;
+use RefactorCircus\Impex\Tests\PennantTestCase;
 use RefactorCircus\Impex\Tests\RenamedTablesTestCase;
 use RefactorCircus\Impex\Tests\TestCase;
 use RefactorCircus\Keystone\Testing\McpTools;
@@ -13,6 +14,7 @@ use RefactorCircus\Keystone\Testing\Parity;
 use Workbench\App\Models\User;
 
 uses(TestCase::class)->in('Feature', 'Unit');
+uses(PennantTestCase::class)->in('Pennant');
 uses(CortexTestCase::class)->in('Cortex');
 uses(RenamedTablesTestCase::class)->in('Modes/RenamedTables');
 

@@ -435,6 +435,7 @@ final class ManufacturerStream extends AbstractStream
 }
 
 Impex::streams()->register(ManufacturerStream::class);
+Impex::streams()->register(PriceStream::class, when: fn (): bool => $this->sharesPrices()); // offered only while true, asked on every read
 
 Impex::streams()->touch('manufacturers', ['ACME', 'GLOBEX']);                 // after a save
 Impex::streams()->publish('orders', $order->number, 'order.shipped', $payload); // an append stream
@@ -1017,6 +1018,20 @@ Impex stands on [refactor-circus/keystone](https://github.com/Refactor-Circus/Ke
 - [x] Outbound channels and transports (http, mail, file), signing, mail recording
 - [x] Streams, subscriptions, push delivery and the feed
 - [x] Dashboard endpoints, `openapi.json` and the TypeScript client; the UI moved to Atrium v2
+
+## Features
+
+Each of these can be turned on and off. With [Laravel Pennant](https://laravel.com/docs/pennant) installed the flag decides, for everyone or for one user, and the config switch is only its starting value: once Pennant has stored a flag, change the flag and not the config. Without Pennant the config switch decides.
+
+| Flag | Config switch in `config/impex.php` | Default | What it covers |
+|---|---|---|---|
+| `impex.api` | `routes.enabled` | on | The JSON API |
+| `impex.channels` | `routes.enabled` | on | The inbound channel endpoints |
+| `impex.subscribers` | `routes.enabled` | on | The subscriber API |
+| `impex.mcp` | `mcp.web.enabled` | on | The web MCP server |
+| `impex.replay` | `messages.replay.enabled` | on | Replaying failed messages |
+
+`Feature::for(null)->activate('impex.api')` sets a flag for everyone, and `Feature::for($user)->activate(...)` for one user. Pennant's own `database` store keeps what it has already given each user, so there also call `Feature::activateForEveryone('impex.api')`. With Pennant every route is registered and answers 404 while its flag is off. A flag says whether a feature exists; permissions still decide who may use it. `impex.channels` and `impex.subscribers` have one value for everyone, because their callers are not signed-in users, and are checked before any other middleware. Turning `impex.api` off leaves them on: turn off each one you want closed.
 
 ## Testing
 

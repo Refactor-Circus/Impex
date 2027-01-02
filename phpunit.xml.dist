@@ -31,6 +31,9 @@
         <testsuite name="RenamedTables">
             <directory>tests/Modes/RenamedTables</directory>
         </testsuite>
+        <testsuite name="Pennant">
+            <directory>tests/Pennant</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>

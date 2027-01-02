@@ -30,7 +30,10 @@ class ImpexServiceProvider extends PackageServiceProvider
         return Package::make('impex', __NAMESPACE__)
             ->label('Impex')
             ->server(ImpexServer::class)
-            ->authorization();
+            ->authorization()
+            ->feature('channels', config: 'routes.enabled', default: true, everyone: true)
+            ->feature('subscribers', config: 'routes.enabled', default: true, everyone: true)
+            ->feature('replay', config: 'messages.replay.enabled', default: true);
     }
 
     /**

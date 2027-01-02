@@ -24,6 +24,7 @@ use RefactorCircus\Impex\Domains\Subscription\Services\SubscriptionSweeper;
 use RefactorCircus\Impex\Domains\Subscription\Support\Backoff;
 use RefactorCircus\Impex\Domains\Subscription\Support\OAuthClientResolver;
 use RefactorCircus\Impex\Domains\Subscription\Support\SubscriptionSettings;
+use RefactorCircus\Keystone\Features\Features;
 use RefactorCircus\Keystone\Support\ServiceProvider;
 
 class SubscriptionServiceProvider extends ServiceProvider
@@ -77,7 +78,9 @@ class SubscriptionServiceProvider extends ServiceProvider
     {
         $config = $this->app->make(Repository::class);
 
-        if (! $this->package()->flag('routes.enabled', true) || $this->routesAreCached()) {
+        $features = $this->app->make(Features::class);
+
+        if (! $features->registers('impex.subscribers') || $this->routesAreCached()) {
             return;
         }
 
@@ -90,7 +93,7 @@ class SubscriptionServiceProvider extends ServiceProvider
         $middleware = (array) $config->get('impex.routes.subscriber_middleware', ['api', CheckToken::class]);
 
         Route::prefix(trim($prefix, '/').'/subscriber')
-            ->middleware([...$middleware, ResolveSubscriber::class])
+            ->middleware($features->guard([...$middleware, ResolveSubscriber::class], ['impex.subscribers']))
             ->name('impex.subscriber.')
             ->group($path);
     }
