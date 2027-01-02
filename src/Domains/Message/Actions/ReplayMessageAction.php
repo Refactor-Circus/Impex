@@ -69,7 +69,7 @@ final class ReplayMessageAction
      */
     private function perform(MessageModel $message, ReplayMessageData $data, ?Model $actor): array
     {
-        if (! $this->packages->get('impex')->flag('messages.replay.enabled', true)) {
+        if (! $this->packages->get('impex')->active('replay')) {
             throw ValidationException::withMessages(['message' => 'Replaying messages is switched off.']);
         }
 

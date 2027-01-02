@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RefactorCircus\Impex\Domains\Flow\Services;
 
+use Closure;
 use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Str;
@@ -32,6 +33,9 @@ final class FlowRegistry
     /** @var array<string, class-string<Flow>> */
     private array $registered = [];
 
+    /** @var array<string, Closure(): bool> */
+    private array $conditions = [];
+
     public function __construct(
         private readonly Container $container,
         private readonly Config $config,
@@ -44,9 +48,16 @@ final class FlowRegistry
      * Registering the same class under the same slug twice is a no-op, so a
      * provider that boots more than once does no harm.
      *
+     * With `when`, the flow is in the catalogue only while the closure
+     * answers true: otherwise it is not listed or scheduled, and cannot be
+     * started, as if it were never registered. It is asked on every read, so
+     * a package can put its flows behind a feature that changes at runtime.
+     * A run already started finishes either way.
+     *
      * @param  class-string<Flow>  $class
+     * @param  (Closure(): bool)|null  $when
      */
-    public function register(string $slug, string $class): void
+    public function register(string $slug, string $class, ?Closure $when = null): void
     {
         if (! is_subclass_of($class, Flow::class)) {
             throw UnknownFlowException::notAFlow($class);
@@ -59,6 +70,12 @@ final class FlowRegistry
         }
 
         $this->registered[$slug] = $class;
+
+        if ($when === null) {
+            unset($this->conditions[$slug]);
+        } else {
+            $this->conditions[$slug] = $when;
+        }
     }
 
     /**
@@ -67,11 +84,12 @@ final class FlowRegistry
      * String keys set the slug; unkeyed entries derive one from the class.
      *
      * @param  array<int|string, class-string<Flow>>  $flows
+     * @param  (Closure(): bool)|null  $when
      */
-    public function registerMany(array $flows): void
+    public function registerMany(array $flows, ?Closure $when = null): void
     {
         foreach ($flows as $slug => $class) {
-            $this->register(is_string($slug) ? $slug : $this->derive($class), $class);
+            $this->register(is_string($slug) ? $slug : $this->derive($class), $class, $when);
         }
     }
 
@@ -85,17 +103,22 @@ final class FlowRegistry
         // Merged at read time rather than memoized: a package may register
         // after the first read, and precedence must not depend on which
         // happened first.
-        return array_merge($this->registered, $this->configured());
+        return array_merge($this->registered(), $this->configured());
     }
 
     /**
-     * The flows a package registered at runtime, before config overrides.
+     * The flows a package registered at runtime, before config overrides,
+     * without those whose `when` answers false.
      *
      * @return array<string, class-string<Flow>>
      */
     public function registered(): array
     {
-        return $this->registered;
+        return array_filter(
+            $this->registered,
+            fn (string $slug): bool => ! isset($this->conditions[$slug]) || ($this->conditions[$slug])(),
+            ARRAY_FILTER_USE_KEY,
+        );
     }
 
     public function has(string $slug): bool

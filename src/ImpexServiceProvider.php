@@ -30,7 +30,15 @@ class ImpexServiceProvider extends PackageServiceProvider
         return Package::make('impex', __NAMESPACE__)
             ->label('Impex')
             ->server(ImpexServer::class)
-            ->authorization();
+            ->authorization()
+            ->feature('api', config: 'routes.enabled', default: true)
+            ->feature('mcp', config: 'mcp.web.enabled', default: true)
+            ->feature('history.api', config: 'keen.history.routes', default: false, strict: true)
+            ->feature('history.mcp', config: 'keen.history.mcp', default: false, strict: true)
+            ->feature('cortex', config: 'cortex.enabled', default: true, everyone: true)
+            ->feature('channels', config: 'routes.enabled', default: true, everyone: true)
+            ->feature('subscribers', config: 'routes.enabled', default: true, everyone: true)
+            ->feature('replay', config: 'messages.replay.enabled', default: true);
     }
 
     /**

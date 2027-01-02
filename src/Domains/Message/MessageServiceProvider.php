@@ -10,6 +10,7 @@ use RefactorCircus\Impex\Domains\Message\Services\InboundProcessor;
 use RefactorCircus\Impex\Domains\Message\Services\MessageBodies;
 use RefactorCircus\Impex\Domains\Message\Services\MessageRecorder;
 use RefactorCircus\Impex\Domains\Message\Services\OutboundRecorder;
+use RefactorCircus\Keystone\Features\Features;
 use RefactorCircus\Keystone\Support\ServiceProvider;
 
 class MessageServiceProvider extends ServiceProvider
@@ -45,7 +46,9 @@ class MessageServiceProvider extends ServiceProvider
     {
         $config = $this->app->make(Repository::class);
 
-        if (! $this->package()->flag('routes.enabled', true) || $this->routesAreCached()) {
+        $features = $this->app->make(Features::class);
+
+        if (! $features->registers('impex.channels') || $this->routesAreCached()) {
             return;
         }
 
@@ -55,6 +58,6 @@ class MessageServiceProvider extends ServiceProvider
         /** @var array<int, string> $middleware */
         $middleware = (array) $config->get('impex.routes.channel_middleware', ['api']);
 
-        Route::prefix($prefix)->middleware($middleware)->name('impex.')->group($path);
+        Route::prefix($prefix)->middleware($features->guard($middleware, ['impex.channels']))->name('impex.')->group($path);
     }
 }

@@ -98,3 +98,19 @@ it('runs a flow a package registered, end to end', function (): void {
     expect($run->refresh()->status)->toBe(RunStatus::Completed)
         ->and($run->flow)->toBe('vendor-sync');
 });
+
+it('leaves a flow out of the catalogue while its condition answers false', function (): void {
+    $on = false;
+    $registry = app(FlowRegistry::class);
+    $registry->registerMany(['conditional' => LinearFlow::class], when: function () use (&$on): bool {
+        return $on;
+    });
+
+    expect($registry->has('conditional'))->toBeFalse()
+        ->and($registry->registered())->not->toHaveKey('conditional')
+        ->and(fn () => $registry->class('conditional'))->toThrow(UnknownFlowException::class);
+
+    $on = true;
+
+    expect($registry->class('conditional'))->toBe(LinearFlow::class);
+});

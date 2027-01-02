@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace RefactorCircus\Impex\Domains\Subscription\Services;
 
+use Closure;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Carbon;
 use RefactorCircus\Impex\Domains\Subscription\Contracts\Stream;
@@ -28,10 +29,11 @@ final class Streams
 
     /**
      * @param  Stream|class-string<Stream>  $stream
+     * @param  (Closure(): bool)|null  $when  Offer it only while this answers true.
      */
-    public function register(Stream|string $stream): Stream
+    public function register(Stream|string $stream, ?Closure $when = null): Stream
     {
-        return $this->registry->register($stream);
+        return $this->registry->register($stream, $when);
     }
 
     public function get(string $key): Stream
