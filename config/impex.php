@@ -669,6 +669,9 @@ return [
     |                        `keen.history.enabled` switches both off for
     |                        every package.
     |
+    | With Laravel Pennant, `audit.enabled` is only the starting value of the
+    | `impex.keen` flag, which then decides, for everyone.
+    |
     */
 
     'audit' => [

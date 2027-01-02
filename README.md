@@ -1033,6 +1033,7 @@ Each of these can be turned on and off. With [Laravel Pennant](https://laravel.c
 | `impex.history.mcp` | `keen.history.mcp` | on | The history tool on the MCP server |
 | `impex.cortex` | `cortex.enabled` | on | Offering the MCP server and its tools to agents, with Cortex installed. One value for everyone |
 | `impex.replay` | `messages.replay.enabled` | on | Replaying failed messages |
+| `impex.keen` | `audit.enabled` | on | Keen recording this package's changes, and serving their history. One value for everyone |
 | `impex.spotlight` | `spotlight.enabled` | on | Tracking this package's events with Spotlight, when it is installed |
 
 `Feature::for(null)->activate('impex.api')` sets a flag for everyone, and `Feature::for($user)->activate(...)` for one user. Pennant's own `database` store keeps what it has already given each user, so there also call `Feature::activateForEveryone('impex.api')`. With Pennant every route is registered and answers 404 while its flag is off. A flag says whether a feature exists; permissions still decide who may use it. `impex.channels` and `impex.subscribers` have one value for everyone, because their callers are not signed-in users, and are checked before any other middleware. Turning `impex.api` off leaves them on: turn off each one you want closed.
